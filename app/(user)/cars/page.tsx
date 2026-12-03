@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BODY_TYPES, CARS, FUEL_TYPES, type BodyType, type FuelType } from "@/lib/cars";
+import { BODY_TYPES, FUEL_TYPES, type BodyType, type FuelType } from "@/lib/cars";
+import { getAvailableCars } from "@/lib/car-stock";
 import { CarListView } from "@/components/site/cars/CarListView";
 import { ArrowRightIcon, CalendarIcon, CheckIcon } from "@/components/ui/icons";
 
@@ -9,6 +10,8 @@ export const metadata: Metadata = {
   description:
     "Khám phá và tìm kiếm hơn 200 mẫu xe chính hãng tại AutoWeb: SUV, Sedan, Crossover, bán tải và xe điện với bộ lọc theo hãng, giá và loại xe.",
 };
+
+export const dynamic = "force-dynamic";
 
 type CarsSearchParams = {
   q?: string;
@@ -27,12 +30,13 @@ export default async function CarsPage({
   searchParams: Promise<CarsSearchParams>;
 }) {
   const params = await searchParams;
+  const availableCars = getAvailableCars();
 
   const bodyType = BODY_TYPES.includes(params.bodyType as BodyType)
     ? (params.bodyType as BodyType)
     : undefined;
   const fuel = FUEL_TYPES.includes(params.fuel as FuelType) ? (params.fuel as FuelType) : undefined;
-  const brand = CARS.some((car) => car.brand === params.brand) ? params.brand : undefined;
+  const brand = availableCars.some((car) => car.brand === params.brand) ? params.brand : undefined;
   const sort = SORTS.includes(params.sort as (typeof SORTS)[number])
     ? (params.sort as (typeof SORTS)[number])
     : "featured";
@@ -100,7 +104,7 @@ export default async function CarsPage({
       )}
 
       <CarListView
-        cars={CARS}
+        cars={availableCars}
         initialFilters={{
           query: params.q ?? "",
           brands: brand ? [brand] : [],

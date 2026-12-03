@@ -1,4 +1,5 @@
 import { fail, latency, notFound, ok } from "../../../_lib/response";
+import { reserveCar } from "@/lib/car-stock";
 import { store } from "../../../_lib/store";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +19,17 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const deposit = store.deposits.find((item) => item.id === payment.depositId);
   if (!deposit) return fail(409, "CONFLICT", "Đơn đặt cọc không còn tồn tại.");
 
+  // Giữ xe ngay khi thanh toán thành công: trừ tồn kho và ẩn xe khỏi catalog.
+  const reserved = reserveCar(deposit.carSlug, deposit.code);
+  if (!reserved.ok) {
+    return fail(409, "OUT_OF_STOCK", reserved.message ?? "Mẫu xe này vừa hết hàng.");
+  }
+
   payment.status = "succeeded";
   deposit.status = "paid";
   deposit.holdUntil = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
 
-  return ok(payment, { message: "Thanh toán thành công." });
+  return ok(payment, {
+    message: `Thanh toán thành công. Đã giữ xe cho bạn (còn ${reserved.unitsLeft} chiếc).`,
+  });
 }

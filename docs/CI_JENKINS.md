@@ -10,9 +10,9 @@ cấu hình job và cách deploy lên EC2. Đọc từ trên xuống là làm đ
 ```
 ┌──────────────────────── LAPTOP ────────────────────────┐
 │  Jenkins container (http://localhost:9090)             │
-│   ├─ JDK 17 + Maven 3.9 + Node 20                      │
+│   ├─ Jenkins 2.580.3 LTS + JDK 21 + Maven 3.9 + Node 20 │
 │   ├─ Docker CLI  ──► /var/run/docker.sock              │
-│   └─ Pipeline: checkout → test → build → push          │
+│   └─ Pipeline: checkout → validate → test → build → push → deploy │
 └───────────────────────────┬────────────────────────────┘
                             │ push image
                             ▼
@@ -26,7 +26,7 @@ cấu hình job và cách deploy lên EC2. Đọc từ trên xuống là làm đ
 └─────────────────────────────────────────────────────────┘
 ```
 
-- **Jenkins chỉ build/test/push**, không chạy app production.
+- **Jenkins build/test/push image**, và gọi deploy qua SSH khi bật `DEPLOY`.
 - **EC2 chỉ pull image và chạy compose** (`--no-build`).
 - Admin UI nằm trong chính app Next.js tại `/admin`, nên chỉ build 1 image
   `frontend`; pipeline truyền `NEXT_PUBLIC_ADMIN_*_API_URL` trỏ về gateway.
@@ -38,7 +38,7 @@ cấu hình job và cách deploy lên EC2. Đọc từ trên xuống là làm đ
 | File | Vai trò | Khi nào cần đọc |
 |---|---|---|
 | `Jenkinsfile` | Định nghĩa pipeline: stage, tham số, build/test/push/deploy | Muốn sửa luồng CI |
-| `jenkins/Dockerfile` | Image Jenkins: JDK17 + Maven 3.9 + Node 20 + Docker CLI | Muốn thêm tool vào CI |
+| `jenkins/Dockerfile` | Image Jenkins: JDK17 + Maven 3.9 + Node 20 + Docker CLI + Compose | Muốn thêm tool vào CI |
 | `jenkins/plugins.txt` | Danh sách plugin Jenkins cài sẵn | Plugin thiếu/lỗi |
 | `docker-compose.jenkins.yml` | Chạy Jenkins container, map cổng 9090, mount `docker.sock` | Khởi động/tắt Jenkins |
 | `scripts/deploy.sh` | Chạy **trên EC2**: pull image, `up --wait`, smoke test | Deploy / rollback thủ công |
@@ -84,7 +84,7 @@ Mở **http://localhost:9090**:
    bước này chỉ bổ sung phần còn thiếu).
 3. Tạo user admin.
 4. Vào **Manage Jenkins → Tools**, kiểm tra:
-   - JDK 17 (có sẵn trong image)
+   - JDK 21 (có sẵn trong image)
    - Maven → có thể để trống vì pipeline gọi `mvn` trực tiếp
    - NodeJS → có thể để trống vì pipeline gọi `npm` trực tiếp
 
@@ -141,7 +141,9 @@ Chỉ branch `main` mới push image và deploy.
 | `PUBLIC_API_BASE_URL` | `http://localhost:8080/api/v1` | URL API **trình duyệt** gọi, được nướng vào frontend lúc build |
 | `USE_MOCK_API` | `true` | Bật mock API trong frontend (catalog/lái thử/OTP vẫn dùng mock) |
 | `PUSH_IMAGES` | `true` | Push Docker Hub (chỉ `main`) |
-| `DEPLOY` | `false` | Deploy EC2 sau khi push |
+| `DEPLOY` | `false` | Deploy EC2 sau khi push (chỉ `main`, cần `PUSH_IMAGES=true`) |
+| `DEPLOY_GIT_PULL` | `true` | Trên EC2 `git fetch + pull --ff-only` trước khi deploy |
+| `ROLLBACK_ON_FAILURE` | `true` | Tự rollback về tag đang chạy nếu `up --wait`/smoke test fail |
 | `DEPLOY_USER` | `ubuntu` | SSH user EC2 |
 | `DEPLOY_HOST` | (trống) | IP/DNS EC2 |
 | `DEPLOY_PATH` | `/opt/car-ecommerce` | Thư mục repo trên EC2 |
@@ -161,13 +163,26 @@ Chỉ branch `main` mới push image và deploy.
 
 | Stage | Nội dung |
 |---|---|
-| `Prepare` | Tính `IMAGE_TAG = <BUILD_NUMBER>-<git-sha7>` |
+| `Prepare` | Tính `IMAGE_TAG = <BUILD_NUMBER>-<git-sha7>`, quyết định push/deploy |
+| `Validate compose + scripts` | `bash -n scripts/deploy.sh` + `docker compose config -q` |
 | `Frontend: install, typecheck, build` | `npm ci` → `npm run typecheck` → `npm run build` |
 | `Backend: test (parallel)` | Chạy `mvn test` song song cho 6 service (H2, không cần MySQL) |
 | `Docker: build images (parallel)` | Build 7 image, frontend nhận `NEXT_PUBLIC_*` qua build-arg |
 | `Docker: push to Docker Hub` | Push tag `<BUILD_NUMBER>-<sha>` + `latest` (chỉ main) |
-| `Deploy to EC2` | SSH → `scripts/deploy.sh` (chỉ main + `DEPLOY=true`) |
-| `Smoke test` | `curl <PUBLIC_URL>/api/health` |
+| `Publish image metadata` | Ghi `image-tag.txt` để archive/lấy tag rollback |
+| `Deploy to EC2` | SSH → (tuỳ chọn git pull) → `scripts/deploy.sh` với `IMAGE_PREFIX` + `IMAGE_TAG` |
+| `Smoke test (public URL)` | `curl <PUBLIC_URL>/api/health` |
+
+Deploy chỉ chạy khi **tất cả** điều kiện đúng: branch `main`, `PUSH_IMAGES=true`,
+`IMAGE_PREFIX` khác `your-dockerhub-user` và `DEPLOY_HOST` có giá trị. Nếu thiếu,
+pipeline in cảnh báo và bỏ qua deploy thay vì lỗi giữa chừng.
+
+`scripts/deploy.sh` sẽ:
+1. Ưu tiên `IMAGE_PREFIX`/`IMAGE_TAG` do Jenkins truyền (không phụ thuộc `.env`).
+2. Ghi lại tag đang chạy để rollback.
+3. `docker compose pull` → `up -d --no-build --wait`.
+4. Smoke test gateway + frontend.
+5. Nếu fail và `ROLLBACK_ON_FAILURE=true`: pull + up lại tag cũ, rồi trả exit code lỗi.
 
 Kết quả test JUnit được archive ở `**/target/surefire-reports/*.xml`.
 
@@ -215,21 +230,28 @@ sai địa chỉ (xem mục 12).
 - `DEPLOY_HOST=<IP EC2>`
 - `PUBLIC_URL=http://<IP EC2>:3000`
 
+Pipeline luôn truyền cả `IMAGE_PREFIX` và `IMAGE_TAG` sang `deploy.sh`, nên
+image trên EC2 khớp đúng image vừa push (không phụ thuộc giá trị trong `.env`).
+
 **Thủ công trên EC2**:
 
 ```bash
 cd /opt/car-ecommerce
-IMAGE_TAG=12-a1b2c3d ./scripts/deploy.sh
+IMAGE_PREFIX=<username> IMAGE_TAG=12-a1b2c3d ./scripts/deploy.sh
 ```
 
-**Rollback**: chạy lại tag cũ (tag in trong log Jenkins hoặc file `image-tag.txt`):
+**Rollback**:
+
+- Tự động: nếu `up --wait` hoặc smoke test fail, `deploy.sh` tự quay lại tag
+  đang chạy trước đó (khi `ROLLBACK_ON_FAILURE=true`).
+- Thủ công: chạy lại tag cũ (tag in trong log Jenkins hoặc file `image-tag.txt`):
 
 ```bash
-IMAGE_TAG=11-9f8e7d6 ./scripts/deploy.sh
+IMAGE_PREFIX=<username> IMAGE_TAG=11-9f8e7d6 ./scripts/deploy.sh
 ```
 
 > `deploy.sh` dùng `--wait` nên chỉ trả về khi tất cả healthcheck xanh.
-> Nếu một service không lên, script fail ngay.
+> Nếu một service không lên, script fail ngay (và rollback nếu bật).
 
 ---
 
@@ -262,6 +284,7 @@ docker compose -f docker-compose.jenkins.yml up -d --build
 | Lỗi | Nguyên nhân / cách sửa |
 |---|---|
 | `permission denied while trying to connect to the Docker daemon socket` | Chưa set `DOCKER_GID`. Chạy `export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)` rồi `up -d` lại |
+| `docker: 'compose' is not a docker command` | Image Jenkins cũ chưa có Compose plugin. Rebuild: `docker compose -f docker-compose.jenkins.yml up -d --build` |
 | Không mở được `localhost:9090` | Cổng bị chiếm: đổi `"9090:8080"` trong `docker-compose.jenkins.yml` |
 | `jenkins-plugin-cli` fail khi build image | Mở `jenkins/plugins.txt`, bỏ plugin gây lỗi, build lại; cài tay trong UI |
 | Build image in ra `Security warnings` của plugin | Chỉ là cảnh báo từ Jenkins Update Center, **không làm fail build**. Có thể bỏ qua hoặc cập nhật plugin sau trong UI |

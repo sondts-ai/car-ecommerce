@@ -1,4 +1,5 @@
-import { BODY_TYPES, CARS, FUEL_TYPES, filterCars, type BodyType, type CarFilters, type FuelType } from "@/lib/cars";
+import { BODY_TYPES, FUEL_TYPES, filterCars, type BodyType, type CarFilters, type FuelType } from "@/lib/cars";
+import { getAvailableCars } from "@/lib/car-stock";
 import { latency, ok, fail } from "../_lib/response";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,8 @@ export async function GET(request: Request) {
   const pageSizeRaw = Number(url.searchParams.get("pageSize") ?? 12) || 12;
   const pageSize = Math.min(50, Math.max(1, pageSizeRaw));
 
-  const filtered = filterCars(CARS, {
+  // Chỉ trả các mẫu xe còn tồn kho sau khi trừ những xe đã được đặt cọc.
+  const filtered = filterCars(getAvailableCars(), {
     query: q,
     brands,
     bodyTypes,

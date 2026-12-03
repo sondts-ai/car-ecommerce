@@ -6,21 +6,36 @@ import {
   adminCarApi,
   adminInventoryApi,
   adminOrderApi,
+  adminTestDriveApi,
   getErrorMessage,
   type AdminOrderStats,
+  type TestDriveDto,
+  type TestDriveStatus,
   type VehicleStats,
 } from "@/lib/api";
 import { AlertBanner, CONDITION_LABELS, STATUS_META } from "@/components/admin/AdminUi";
 import type { VehicleCondition, VehicleStatus } from "@/lib/api/admin-types";
 import { formatShortVnd } from "@/lib/cars";
+import { formatDisplayDate, SHOWROOMS } from "@/lib/booking";
+
+const TEST_DRIVE_STATUS_LABELS: Record<TestDriveStatus, string> = {
+  pending: "Chờ duyệt",
+  confirmed: "Đã xác nhận",
+  completed: "Hoàn tất",
+  cancelled: "Đã hủy",
+  rejected: "Từ chối",
+};
 
 export default function AdminDashboardPage() {
   const [stats, setStats] = useState<VehicleStats | null>(null);
   const [orderStats, setOrderStats] = useState<AdminOrderStats | null>(null);
   const [catalogCounts, setCatalogCounts] = useState({ brands: 0, categories: 0, models: 0 });
+  const [testDrives, setTestDrives] = useState<TestDriveDto[]>([]);
+  const [busyTestDriveId, setBusyTestDriveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [orderStatsError, setOrderStatsError] = useState("");
+  const [testDriveError, setTestDriveError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -28,8 +43,9 @@ export default function AdminDashboardPage() {
       setLoading(true);
       setError("");
       setOrderStatsError("");
+      setTestDriveError("");
       try {
-        const [vehicleStats, brandsPage, catsPage, modelsPage, revenueStats] = await Promise.all([
+        const [vehicleStats, brandsPage, catsPage, modelsPage, revenueStats, testDriveResult] = await Promise.all([
           adminInventoryApi.getStats(),
           adminCarApi.listBrands({ page: 0, size: 1 }),
           adminCarApi.listCategories({ page: 0, size: 1 }),
@@ -41,11 +57,20 @@ export default function AdminDashboardPage() {
               error: getErrorMessage(err, "Không tải được thống kê đơn hàng."),
             }),
           ),
+          adminTestDriveApi.list().then(
+            (data) => ({ data, error: "" }),
+            (err: unknown) => ({
+              data: [] as TestDriveDto[],
+              error: getErrorMessage(err, "Không tải được lịch lái thử."),
+            }),
+          ),
         ]);
         if (!active) return;
         setStats(vehicleStats);
         setOrderStats(revenueStats.data);
         setOrderStatsError(revenueStats.error);
+        setTestDrives(testDriveResult.data);
+        setTestDriveError(testDriveResult.error);
         setCatalogCounts({
           brands: brandsPage.totalItems,
           categories: catsPage.totalItems,
@@ -72,6 +97,31 @@ export default function AdminDashboardPage() {
   const completedOrders = orderStats?.completed ?? 0;
   const cancellationRate =
     totalOrders > 0 ? Math.round(((orderStats?.cancelled ?? 0) / totalOrders) * 100) : 0;
+
+  const pendingTestDrives = testDrives.filter((item) => item.status === "pending");
+  const upcomingTestDrives = testDrives
+    .filter((item) => item.status === "confirmed")
+    .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`))
+    .slice(0, 5);
+
+  const updateTestDriveStatus = async (appointment: TestDriveDto, status: TestDriveStatus) => {
+    const action = status === "confirmed" ? "xác nhận" : "từ chối";
+    if (!window.confirm(`Bạn muốn ${action} lịch ${appointment.code}?`)) return;
+    setBusyTestDriveId(appointment.id);
+    setTestDriveError("");
+    try {
+      await adminTestDriveApi.updateStatus(appointment.id, status);
+      setTestDrives((current) =>
+        current.map((item) => (item.id === appointment.id ? { ...item, status } : item)),
+      );
+    } catch (err) {
+      setTestDriveError(getErrorMessage(err, "Không cập nhật được lịch lái thử."));
+    } finally {
+      setBusyTestDriveId(null);
+    }
+  };
+
+  const showroomName = (id: string) => SHOWROOMS.find((item) => item.id === id)?.name ?? id;
 
   return (
     <div className="space-y-6">
@@ -144,6 +194,98 @@ export default function AdminDashboardPage() {
               accent="text-sky-600"
               sub={`Tỷ lệ huỷ ${cancellationRate}%`}
             />
+          </div>
+
+          {/* Test drive approvals */}
+          <div className="card p-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-ink-950">
+                  Lịch lái thử chờ duyệt
+                </h2>
+                <p className="mt-1 text-xs text-ink-600">
+                  Khách vừa đặt lịch sẽ xuất hiện tại đây để quản trị viên xác nhận hoặc từ chối.
+                </p>
+              </div>
+              <Link href="/admin/test-drives" className="btn-outline py-2 text-xs">
+                Quản lý tất cả
+              </Link>
+            </div>
+
+            <AlertBanner
+              type="error"
+              message={testDriveError}
+              onClose={() => setTestDriveError("")}
+            />
+
+            {pendingTestDrives.length === 0 ? (
+              <p className="mt-5 rounded-xl bg-cream-50 px-4 py-6 text-center text-sm text-ink-600">
+                Không có lịch lái thử nào đang chờ duyệt.
+              </p>
+            ) : (
+              <div className="mt-4 divide-y divide-cream-200">
+                {pendingTestDrives.map((appointment) => (
+                  <div
+                    key={appointment.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink-950">
+                        {appointment.code}
+                        <span className="ml-2 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          {TEST_DRIVE_STATUS_LABELS[appointment.status]}
+                        </span>
+                      </p>
+                      <p className="mt-1 text-xs text-ink-700">
+                        {appointment.customer.fullName} · {appointment.customer.phone}
+                      </p>
+                      <p className="mt-0.5 text-xs text-ink-600">
+                        {appointment.carName} · {showroomName(appointment.showroomId)} ·{" "}
+                        {formatDisplayDate(appointment.date)} {appointment.time}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        disabled={busyTestDriveId === appointment.id}
+                        onClick={() => void updateTestDriveStatus(appointment, "confirmed")}
+                        className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                      >
+                        Xác nhận
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyTestDriveId === appointment.id}
+                        onClick={() => void updateTestDriveStatus(appointment, "rejected")}
+                        className="rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 disabled:opacity-50"
+                      >
+                        Từ chối
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {upcomingTestDrives.length > 0 && (
+              <div className="mt-5 rounded-xl bg-cream-50 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-600">
+                  Sắp diễn ra
+                </p>
+                <ul className="mt-2 space-y-1.5 text-xs text-ink-700">
+                  {upcomingTestDrives.map((appointment) => (
+                    <li key={appointment.id} className="flex flex-wrap justify-between gap-2">
+                      <span>
+                        {appointment.customer.fullName} · {appointment.carName}
+                      </span>
+                      <span className="font-medium text-ink-900">
+                        {formatDisplayDate(appointment.date)} {appointment.time}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           {/* Monthly revenue chart */}

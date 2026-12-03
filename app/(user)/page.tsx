@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BODY_TYPES, CARS, FUEL_TYPES, formatShortVnd } from "@/lib/cars";
+import { getAvailableCars } from "@/lib/car-stock";
 import { CarCard } from "@/components/site/cars/CarCard";
 import { CarVisual } from "@/components/site/cars/CarVisual";
 import {
@@ -15,8 +16,6 @@ import {
 import { StarRating } from "@/components/ui/StarRating";
 
 const HERO_CAR = CARS[0];
-const FEATURED = CARS.slice(0, 3);
-const NEW_ARRIVALS = [CARS[3], CARS[7], CARS[4], CARS[5]];
 
 const VALUE_PROPS = [
   {
@@ -48,7 +47,13 @@ const PROCESS = [
   { step: "04", title: "Nhận xe & hậu mãi", description: "Bàn giao tận nơi, bảo hành và hỗ trợ trọn đời." },
 ];
 
+export const dynamic = "force-dynamic";
+
 export default function HomePage() {
+  const availableCars = getAvailableCars();
+  const FEATURED = availableCars.slice(0, 3);
+  const NEW_ARRIVALS = availableCars.slice(-4);
+
   return (
     <>
       {/* ================= HERO ================= */}

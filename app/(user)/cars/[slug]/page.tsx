@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CARS, formatShortVnd, formatVnd, getCarBySlug, getRelatedCars } from "@/lib/cars";
+import { formatShortVnd, formatVnd, getRelatedCars } from "@/lib/cars";
+import { getCarWithCurrentStock } from "@/lib/car-stock";
 import { CarVisual } from "@/components/site/cars/CarVisual";
 import { CarCard } from "@/components/site/cars/CarCard";
 import { ReviewSection } from "@/components/site/cars/ReviewSection";
@@ -23,13 +24,11 @@ type PageProps = {
   params: Promise<{ slug: string }>;
 };
 
-export function generateStaticParams() {
-  return CARS.map((car) => ({ slug: car.slug }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const car = getCarBySlug(slug);
+  const car = getCarWithCurrentStock(slug);
   if (!car) return { title: "Không tìm thấy xe" };
   return {
     title: car.name,
@@ -39,7 +38,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CarDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const car = getCarBySlug(slug);
+  const car = getCarWithCurrentStock(slug);
   if (!car) notFound();
 
   const related = getRelatedCars(car);

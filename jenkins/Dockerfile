@@ -1,4 +1,4 @@
-# Jenkins LTS + Docker CLI + Node 20 + Maven 3.9 + JDK 17.
+# Jenkins LTS + Docker CLI + Node 20 + Maven 3.9 + JDK 21.
 #
 # Vì sao cài Node/Maven vào thẳng image?
 # Jenkins chạy trong container nhưng build qua Docker daemon của host
@@ -9,7 +9,7 @@
 #
 # Lệnh `docker build` vẫn hoạt động bình thường vì Docker CLI gửi build
 # context qua socket, không cần mount thư mục.
-FROM jenkins/jenkins:lts-jdk17
+FROM jenkins/jenkins:2.580.3-lts-jdk21
 
 USER root
 
@@ -17,6 +17,7 @@ ARG NODE_VERSION=20.18.0
 ARG MAVEN_VERSION=3.9.9
 ARG DOCKER_CLI_VERSION=27.5.1
 ARG BUILDX_VERSION=0.19.3
+ARG COMPOSE_VERSION=2.32.1
 
 ENV MAVEN_HOME=/opt/maven
 ENV PATH=${MAVEN_HOME}/bin:/usr/local/bin:${PATH}
@@ -51,6 +52,19 @@ RUN set -eux; \
         -o /usr/local/lib/docker/cli-plugins/docker-buildx; \
     chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx; \
     docker buildx version
+
+# Docker Compose v2 (dùng cho stage validate compose trong Jenkinsfile)
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) compose_arch="x86_64" ;; \
+        arm64) compose_arch="aarch64" ;; \
+        *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-${compose_arch}" \
+        -o /usr/local/lib/docker/cli-plugins/docker-compose; \
+    chmod +x /usr/local/lib/docker/cli-plugins/docker-compose; \
+    docker compose version
 
 # Node.js 20 (npm dùng cho frontend)
 RUN set -eux; \

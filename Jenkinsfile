@@ -1,14 +1,19 @@
 // =============================================================
-// Jenkinsfile — CI cho Car E-commerce
+// Jenkinsfile — CI/CD cho Car E-commerce
 //
 // Tài liệu cài đặt / vận hành: docs/CI_JENKINS.md
 // Các file liên quan:
 //   jenkins/Dockerfile              image Jenkins + Docker CLI + Node + Maven
 //   jenkins/plugins.txt             plugin cài sẵn
 //   docker-compose.jenkins.yml      chạy Jenkins container
-//   scripts/deploy.sh               deploy trên EC2 (pull + up + smoke test)
+//   scripts/deploy.sh               deploy trên EC2 (pull + up + smoke test + rollback)
 //   docker-compose.yml              compose gốc
 //   docker-compose.prod.yml         overlay production
+//
+// Luồng:
+//   mọi branch : install/typecheck/build frontend + test 6 service + build image
+//   branch main: push image lên Docker Hub (nếu PUSH_IMAGES=true)
+//   branch main: deploy EC2 (nếu DEPLOY=true) + smoke test public URL
 // =============================================================
 
 def SERVICES = [
@@ -19,6 +24,10 @@ def SERVICES = [
     'inventory-service',
     'payment-service'
 ]
+
+def isDefaultImagePrefix(String prefix) {
+    return !prefix?.trim() || prefix.trim() == 'your-dockerhub-user'
+}
 
 pipeline {
     agent any
@@ -39,7 +48,7 @@ pipeline {
         string(
             name: 'PUBLIC_API_BASE_URL',
             defaultValue: 'http://localhost:8080/api/v1',
-            description: 'URL API public mà trình duyệt gọi (thường là http(s)://<EC2-IP>:8080/api/v1)'
+            description: 'URL API public mà trình duyệt gọi (thường là https://<domain>/api/v1 hoặc http://<EC2-IP>:8080/api/v1)'
         )
         booleanParam(
             name: 'USE_MOCK_API',
@@ -54,7 +63,17 @@ pipeline {
         booleanParam(
             name: 'DEPLOY',
             defaultValue: false,
-            description: 'Deploy lên EC2 sau khi push (chỉ branch main)'
+            description: 'Deploy lên EC2 sau khi push (chỉ branch main, bắt buộc PUSH_IMAGES=true)'
+        )
+        booleanParam(
+            name: 'DEPLOY_GIT_PULL',
+            defaultValue: true,
+            description: 'Trên EC2: git pull --ff-only trước khi deploy (tắt nếu server không phải git repo)'
+        )
+        booleanParam(
+            name: 'ROLLBACK_ON_FAILURE',
+            defaultValue: true,
+            description: 'Tự rollback về image tag đang chạy nếu deploy/healthcheck thất bại'
         )
         string(
             name: 'DEPLOY_USER',
@@ -92,11 +111,30 @@ pipeline {
                     env.API_BASE     = params.PUBLIC_API_BASE_URL?.trim() ?: 'http://localhost:8080/api/v1'
                     env.GIT_SHA      = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
                     env.IMAGE_TAG    = "${env.BUILD_NUMBER}-${env.GIT_SHA}"
+                    env.SHOULD_PUSH  = (env.BRANCH_NAME == 'main' && params.PUSH_IMAGES && !isDefaultImagePrefix(env.IMAGE_PREFIX)) ? 'true' : 'false'
+                    env.SHOULD_DEPLOY = (env.SHOULD_PUSH == 'true' && params.DEPLOY && params.DEPLOY_HOST?.trim()) ? 'true' : 'false'
+
                     echo "Branch=${env.BRANCH_NAME}"
                     echo "Image prefix=${env.IMAGE_PREFIX}"
                     echo "Image tag=${env.IMAGE_TAG}"
                     echo "Frontend API=${env.API_BASE}"
+                    echo "Push=${env.SHOULD_PUSH} Deploy=${env.SHOULD_DEPLOY}"
+
+                    if (params.DEPLOY && env.SHOULD_DEPLOY != 'true') {
+                        echo 'CẢNH BÁO: DEPLOY=true nhưng thiếu DEPLOY_HOST, hoặc PUSH_IMAGES/IMAGE_PREFIX chưa hợp lệ -> bỏ qua deploy.'
+                    }
                 }
+            }
+        }
+
+        stage('Validate compose + scripts') {
+            steps {
+                sh '''
+                    set -e
+                    bash -n scripts/deploy.sh
+                    IMAGE_PREFIX=ci-check IMAGE_TAG=ci-check \
+                        docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
+                '''
             }
         }
 
@@ -161,14 +199,7 @@ pipeline {
 
         stage('Docker: push to Docker Hub') {
             when {
-                allOf {
-                    branch 'main'
-                    expression {
-                        params.PUSH_IMAGES &&
-                        params.IMAGE_PREFIX?.trim() &&
-                        params.IMAGE_PREFIX.trim() != 'your-dockerhub-user'
-                    }
-                }
+                expression { env.SHOULD_PUSH == 'true' }
             }
             steps {
                 withCredentials([usernamePassword(
@@ -189,37 +220,53 @@ pipeline {
                         docker logout
                     '''
                 }
-                script {
-                    writeFile file: 'image-tag.txt', text: "${env.IMAGE_PREFIX}/${env.IMAGE_TAG}\n"
-                }
+            }
+        }
+
+        stage('Publish image metadata') {
+            steps {
+                sh 'printf "%s\\n" "$IMAGE_PREFIX/*:$IMAGE_TAG" > image-tag.txt'
+                echo "Đã build: ${env.IMAGE_PREFIX}/*:${env.IMAGE_TAG}"
             }
         }
 
         stage('Deploy to EC2') {
             when {
-                allOf {
-                    branch 'main'
-                    expression { params.DEPLOY && params.DEPLOY_HOST?.trim() }
-                }
+                expression { env.SHOULD_DEPLOY == 'true' }
             }
             steps {
                 sshagent([env.SSH_CREDENTIALS]) {
                     sh """
-                        ssh -o StrictHostKeyChecking=accept-new ${params.DEPLOY_USER}@${params.DEPLOY_HOST} \\
-                            'cd ${params.DEPLOY_PATH} && IMAGE_TAG=${env.IMAGE_TAG} ./scripts/deploy.sh'
+                        ssh -o StrictHostKeyChecking=accept-new ${params.DEPLOY_USER}@${params.DEPLOY_HOST} "
+                            set -e
+                            cd '${params.DEPLOY_PATH}'
+                            if [ '${params.DEPLOY_GIT_PULL}' = 'true' ]; then
+                                git fetch --prune origin main
+                                git checkout -q main
+                                git pull --ff-only origin main
+                            fi
+                            IMAGE_PREFIX='${env.IMAGE_PREFIX}' \\
+                            IMAGE_TAG='${env.IMAGE_TAG}' \\
+                            GIT_SHA='${env.GIT_SHA}' \\
+                            ROLLBACK_ON_FAILURE='${params.ROLLBACK_ON_FAILURE}' \\
+                            ./scripts/deploy.sh
+                        "
                     """
                 }
             }
         }
 
-        stage('Smoke test') {
+        stage('Smoke test (public URL)') {
             when {
-                expression { params.DEPLOY && params.PUBLIC_URL?.trim() }
+                expression { env.SHOULD_DEPLOY == 'true' && params.PUBLIC_URL?.trim() }
             }
             steps {
                 sh """
+                    echo "Chờ frontend nhận traffic..."
+                    sleep 5
                     curl -fsS --retry 10 --retry-delay 5 --retry-connrefused \
                         '${params.PUBLIC_URL}/api/health'
+                    echo
                 """
             }
         }
@@ -231,10 +278,10 @@ pipeline {
             archiveArtifacts artifacts: 'image-tag.txt, **/target/surefire-reports/*.xml', allowEmptyArchive: true
         }
         success {
-            echo "CI OK — image: ${env.IMAGE_PREFIX}/*:${env.IMAGE_TAG}"
+            echo "PIPELINE OK — image: ${env.IMAGE_PREFIX}/*:${env.IMAGE_TAG} (push=${env.SHOULD_PUSH}, deploy=${env.SHOULD_DEPLOY})"
         }
         failure {
-            echo "CI FAILED — xem log từng stage ở trên."
+            echo "PIPELINE FAILED — xem log từng stage ở trên. Nếu deploy đã chạy, kiểm tra rollback trong log EC2."
         }
     }
 }

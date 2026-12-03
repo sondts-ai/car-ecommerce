@@ -1,4 +1,4 @@
-import { getCarBySlug } from "@/lib/cars";
+import { getCarWithCurrentStock } from "@/lib/car-stock";
 import type { AvailabilityDto } from "@/lib/api/types";
 import { latency, notFound, ok } from "../../../_lib/response";
 
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_request: Request, context: { params: Promise<{ slug: string }> }) {
   await latency(700, 1100);
   const { slug } = await context.params;
-  const car = getCarBySlug(slug);
+  const car = getCarWithCurrentStock(slug);
   if (!car) return notFound("Không tìm thấy mẫu xe.");
 
   const payload: AvailabilityDto = {

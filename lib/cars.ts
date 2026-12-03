@@ -21,6 +21,8 @@ export type Car = {
   description: string;
   highlights: string[];
   specs: { label: string; value: string }[];
+  /** Ảnh xe thật (URL công khai). Nếu tải lỗi, UI tự quay về gradient + silhouette. */
+  imageUrl?: string;
   /** Lớp gradient dùng cho ảnh placeholder (không phụ thuộc mạng) */
   gradient: string;
   accent: string;
@@ -59,6 +61,8 @@ export const CARS: Car[] = [
       { label: "Tiêu hao nhiên liệu", value: "8,4 L/100km" },
       { label: "Kích thước (D×R×C)", value: "5.179 × 1.954 × 1.503 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Mercedes-Benz_W223_IMG_3951.jpg/1280px-Mercedes-Benz_W223_IMG_3951.jpg",
     gradient: "from-[#1B2431] via-[#2C3A4C] to-[#0C1117]",
     accent: "#8FA6C4",
   },
@@ -95,6 +99,8 @@ export const CARS: Car[] = [
       { label: "Tiêu hao nhiên liệu", value: "9,1 L/100km" },
       { label: "Kích thước (D×R×C)", value: "4.935 × 2.004 × 1.765 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/0/03/BMW_G05_45e_IMG_3714.jpg/1280px-BMW_G05_45e_IMG_3714.jpg",
     gradient: "from-[#16202B] via-[#22303F] to-[#0A0F14]",
     accent: "#7FA6C9",
   },
@@ -130,6 +136,8 @@ export const CARS: Car[] = [
       { label: "Tốc độ tối đa", value: "294 km/h" },
       { label: "Kích thước (D×R×C)", value: "4.527 × 1.852 × 1.299 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/2025_Porsche_992_Carrera_convertible_DSC_7026.jpg/1280px-2025_Porsche_992_Carrera_convertible_DSC_7026.jpg",
     gradient: "from-[#2A1414] via-[#3B1D1B] to-[#120809]",
     accent: "#D8A08E",
   },
@@ -166,6 +174,8 @@ export const CARS: Car[] = [
       { label: "Quãng đường", value: "594 km" },
       { label: "Kích thước (D×R×C)", value: "5.118 × 2.254 × 1.696 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/VinFast_VF9%2C_front_NYIAS_2022.jpg/1280px-VinFast_VF9%2C_front_NYIAS_2022.jpg",
     gradient: "from-[#0E2230] via-[#12374A] to-[#08141C]",
     accent: "#6FC2D9",
   },
@@ -201,6 +211,8 @@ export const CARS: Car[] = [
       { label: "Tiêu hao nhiên liệu", value: "4,2 L/100km" },
       { label: "Kích thước (D×R×C)", value: "4.920 × 1.880 × 1.445 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/Toyota_Camry_AXVH80_2.5_HEV_Platinum_White_Pearl_Mica_05.jpg/1280px-Toyota_Camry_AXVH80_2.5_HEV_Platinum_White_Pearl_Mica_05.jpg",
     gradient: "from-[#1E2226] via-[#333A40] to-[#0D0F11]",
     accent: "#B9C2C9",
   },
@@ -236,6 +248,8 @@ export const CARS: Car[] = [
       { label: "Tiêu hao nhiên liệu", value: "7,8 L/100km" },
       { label: "Kích thước (D×R×C)", value: "5.370 × 1.918 × 1.884 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Ford_Ranger_2.0_EcoBlue_4WD_Wildtrak_X_%28IV%29_%E2%80%93_f_12102024.jpg/1280px-Ford_Ranger_2.0_EcoBlue_4WD_Wildtrak_X_%28IV%29_%E2%80%93_f_12102024.jpg",
     gradient: "from-[#1C2418] via-[#2C3A24] to-[#0C100A]",
     accent: "#A8C08A",
   },
@@ -271,6 +285,8 @@ export const CARS: Car[] = [
       { label: "Tiêu hao nhiên liệu", value: "9,4 L/100km" },
       { label: "Kích thước (D×R×C)", value: "5.063 × 1.970 × 1.741 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Audi_Q7_4M_FL2_3.0_V6_MHEV_quattro_Satellite_Silver_Metallic_01_%28cropped%29.jpg/1280px-Audi_Q7_4M_FL2_3.0_V6_MHEV_quattro_Satellite_Silver_Metallic_01_%28cropped%29.jpg",
     gradient: "from-[#20201D] via-[#33322C] to-[#0F0F0D]",
     accent: "#CFC6B2",
   },
@@ -306,6 +322,8 @@ export const CARS: Car[] = [
       { label: "Quãng đường", value: "471 km" },
       { label: "Kích thước (D×R×C)", value: "4.750 × 1.934 × 1.667 mm" },
     ],
+    imageUrl:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/6/61/VinFast_VF_8_DSC_8568.jpg/1280px-VinFast_VF_8_DSC_8568.jpg",
     gradient: "from-[#12202A] via-[#1B3040] to-[#080F14]",
     accent: "#79B6CC",
   },

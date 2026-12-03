@@ -38,6 +38,8 @@ import {
 
 type Tab = "info" | "security" | "bookings";
 
+type BookingField = { label: string; value: string };
+
 type BookingRow = {
   id: string;
   type: "Đặt cọc" | "Lái thử";
@@ -49,6 +51,10 @@ type BookingRow = {
   price?: number;
   testDriveId?: string;
   canCancel?: boolean;
+  /** Thông tin đầy đủ của đơn/lịch hẹn để hiển thị cho khách. */
+  fields?: BookingField[];
+  note?: string;
+  customer?: { fullName: string; phone: string; email?: string };
 };
 
 /* Dữ liệu mẫu hiển thị khi chưa đăng nhập (demo) */
@@ -116,30 +122,62 @@ function formatCreatedAt(iso: string): string {
 
 function toDepositRow(deposit: DepositDto): BookingRow {
   const meta = DEPOSIT_STATUS_META[deposit.status];
+  const car = carBySlug(deposit.carSlug);
   return {
     id: deposit.code,
     type: "Đặt cọc",
-    car: carBySlug(deposit.carSlug),
+    car,
     status: meta.label,
     statusTone: meta.tone,
     detail: `${formatVnd(deposit.amount)} · ${showroomLabel(deposit.showroomId)}`,
     date: formatCreatedAt(deposit.createdAt),
-    price: carBySlug(deposit.carSlug).price,
+    price: car.price,
+    note: deposit.note,
+    customer: deposit.customer,
+    fields: [
+      { label: "Mẫu xe", value: deposit.carName || car.name },
+      { label: "Showroom", value: showroomLabel(deposit.showroomId) },
+      { label: "Số tiền đặt cọc", value: formatVnd(deposit.amount) },
+      { label: "Giá niêm yết", value: formatVnd(car.price) },
+      { label: "Giữ xe đến", value: formatCreatedAt(deposit.holdUntil) },
+      {
+        label: "Khách hàng",
+        value: `${deposit.customer.fullName} · ${deposit.customer.phone}${
+          deposit.customer.email ? ` · ${deposit.customer.email}` : ""
+        }`,
+      },
+    ],
   };
 }
 
 function toTestDriveRow(testDrive: TestDriveDto): BookingRow {
   const meta = TEST_DRIVE_STATUS_META[testDrive.status];
+  const car = carBySlug(testDrive.carSlug);
   return {
     id: testDrive.code,
     type: "Lái thử",
-    car: carBySlug(testDrive.carSlug),
+    car,
     status: meta.label,
     statusTone: meta.tone,
     detail: `${testDrive.time} · ${formatDisplayDate(testDrive.date)} · ${showroomLabel(testDrive.showroomId)}`,
     date: formatCreatedAt(testDrive.createdAt),
     testDriveId: testDrive.id,
     canCancel: testDrive.status === "pending" || testDrive.status === "confirmed",
+    note: testDrive.note,
+    customer: testDrive.customer,
+    fields: [
+      { label: "Mẫu xe", value: testDrive.carName || car.name },
+      { label: "Showroom", value: showroomLabel(testDrive.showroomId) },
+      { label: "Ngày lái thử", value: formatDisplayDate(testDrive.date) },
+      { label: "Khung giờ", value: `${testDrive.time} · 30 phút` },
+      {
+        label: "Khách hàng",
+        value: `${testDrive.customer.fullName} · ${testDrive.customer.phone}${
+          testDrive.customer.email ? ` · ${testDrive.customer.email}` : ""
+        }`,
+      },
+      { label: "Ngày đặt", value: formatCreatedAt(testDrive.createdAt) },
+    ],
   };
 }
 
@@ -167,6 +205,16 @@ function toOrderRow(order: OrderDto): BookingRow {
     detail: `${formatVnd(order.depositAmount)} · Mã xe ${item?.vehicleId ?? "—"}`,
     date: formatCreatedAt(order.createdAt),
     price: Number(item?.price ?? order.totalAmount),
+    note: order.note,
+    fields: [
+      { label: "Mẫu xe", value: item?.vehicleName ?? car.name },
+      { label: "VIN", value: item?.vin ?? "—" },
+      { label: "Số tiền đặt cọc", value: formatVnd(order.depositAmount) },
+      { label: "Tổng giá trị đơn", value: formatVnd(order.totalAmount) },
+      { label: "Còn lại khi nhận xe", value: formatVnd(order.remainingAmount) },
+      { label: "Giữ chỗ đến", value: order.reservedUntil ? formatCreatedAt(order.reservedUntil) : "—" },
+      { label: "Ngày đặt", value: formatCreatedAt(order.createdAt) },
+    ],
   };
 }
 
@@ -850,6 +898,22 @@ export function ProfileDashboard() {
                       {booking.status}
                     </span>
                   </div>
+                  {booking.fields && booking.fields.length > 0 && (
+                    <dl className="mt-4 grid gap-x-6 gap-y-2 rounded-xl bg-cream-50 p-4 text-[12px] sm:grid-cols-2">
+                      {booking.fields.map((field) => (
+                        <div key={field.label} className="flex items-baseline justify-between gap-3">
+                          <dt className="shrink-0 text-ink-600/70">{field.label}</dt>
+                          <dd className="text-right font-medium text-ink-900">{field.value}</dd>
+                        </div>
+                      ))}
+                      {booking.note && (
+                        <div className="flex items-baseline justify-between gap-3 sm:col-span-2">
+                          <dt className="shrink-0 text-ink-600/70">Ghi chú</dt>
+                          <dd className="text-right font-medium text-ink-900">{booking.note}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-cream-200 pt-3 text-[12px] text-ink-600/70">
                     <div className="flex flex-wrap items-center gap-4">
                       <span className="inline-flex items-center gap-1.5">

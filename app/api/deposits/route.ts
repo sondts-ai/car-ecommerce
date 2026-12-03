@@ -1,4 +1,5 @@
 ﻿import { getCarBySlug } from "@/lib/cars";
+import { getCarStock } from "@/lib/car-stock";
 import { SHOWROOMS, validateEmail, validateFullName, validatePhone } from "@/lib/booking";
 import type { CreateDepositPayload, DepositDto } from "@/lib/api/types";
 import { created, fail, getAuthUser, latency, notFound, ok, parseBody, validationError } from "../_lib/response";
@@ -56,8 +57,8 @@ export async function POST(request: Request) {
   if (Object.keys(errors).length > 0) return validationError(errors);
   if (!car) return notFound("Không tìm thấy mẫu xe.");
 
-  // UC: Kiểm tra tình trạng xe ngay tại thời điểm tạo đơn
-  if (car.stock <= 0) {
+  // UC: Kiểm tra tình trạng xe ngay tại thời điểm tạo đơn (đã trừ xe đặt cọc trước đó)
+  if (getCarStock(car) <= 0) {
     return fail(409, "OUT_OF_STOCK", "Mẫu xe này vừa hết hàng. Vui lòng chọn mẫu khác.");
   }
 

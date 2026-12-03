@@ -1,25 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CARS, getCarBySlug } from "@/lib/cars";
+import { getCarWithCurrentStock } from "@/lib/car-stock";
 import { DepositForm } from "@/components/site/booking/DepositForm";
 import { CheckIcon } from "@/components/ui/icons";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
-export function generateStaticParams() {
-  return CARS.map((car) => ({ slug: car.slug }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const car = getCarBySlug(slug);
+  const car = getCarWithCurrentStock(slug);
   return { title: car ? `Đặt cọc ${car.name}` : "Đặt cọc xe" };
 }
 
 export default async function DepositPage({ params }: PageProps) {
   const { slug } = await params;
-  const car = getCarBySlug(slug);
+  const car = getCarWithCurrentStock(slug);
   if (!car) notFound();
 
   return (

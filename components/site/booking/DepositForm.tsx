@@ -17,6 +17,7 @@ import {
   validatePhone,
 } from "@/lib/booking";
 import { carsApi, depositsApi, getErrorDetails, getErrorMessage, paymentsApi } from "@/lib/api";
+import { API_CONFIG } from "@/lib/api/config";
 import type { AvailabilityDto, DepositDto } from "@/lib/api/types";
 import { CarVisual } from "@/components/site/cars/CarVisual";
 import {
@@ -216,10 +217,12 @@ export function DepositForm({ car }: DepositFormProps) {
     try {
       let intentId = paymentIntentId;
       if (!intentId) {
+        const numericOrderId =
+          API_CONFIG.useBackendServices && /^\d+$/.test(deposit.id) ? Number(deposit.id) : undefined;
         const intent = await paymentsApi.createIntent({
           depositId: deposit.id,
           method: form.paymentMethod,
-          orderId: Number(deposit.id),
+          orderId: numericOrderId,
           amount: deposit.amount,
         });
         intentId = intent.id;
@@ -229,6 +232,19 @@ export function DepositForm({ car }: DepositFormProps) {
       if (payment.status !== "succeeded") {
         throw new Error("Giao dịch chưa được xác nhận thành công. Vui lòng thử lại.");
       }
+
+      /* Thanh toán xong -> giữ xe: trừ tồn kho, xe sẽ biến mất khi hết hàng. */
+      try {
+        const reserved = await carsApi.reserve(car.slug, deposit.code || deposit.id);
+        setAvailability((prev) =>
+          prev
+            ? { ...prev, unitsLeft: reserved.unitsLeft, status: reserved.unitsLeft > 0 ? "available" : "unavailable" }
+            : prev,
+        );
+      } catch {
+        /* Không chặn luồng thành công nếu bước đồng bộ tồn kho lỗi. */
+      }
+
       setStep(3);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {

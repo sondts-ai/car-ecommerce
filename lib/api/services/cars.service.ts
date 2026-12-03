@@ -41,6 +41,15 @@ export const carsApi = {
     return data;
   },
 
+  /** POST /cars/{slug}/reserve — giữ xe sau khi thanh toán đặt cọc thành công */
+  async reserve(slug: string, reservationId: string): Promise<{ unitsLeft: number }> {
+    const { data } = await http.post<{ carSlug: string; unitsLeft: number; alreadyReserved: boolean }>(
+      `/cars/${encodeURIComponent(slug)}/reserve`,
+      { reservationId },
+    );
+    return { unitsLeft: data.unitsLeft };
+  },
+
   /** GET /cars/{slug}/reviews */
   async listReviews(slug: string): Promise<ReviewDto[]> {
     const { data } = await http.get<{ items: ReviewDto[] }>(ENDPOINTS.cars.reviews(slug));
