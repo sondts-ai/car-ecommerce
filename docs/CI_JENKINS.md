@@ -38,7 +38,7 @@ cấu hình job và cách deploy lên EC2. Đọc từ trên xuống là làm đ
 | File | Vai trò | Khi nào cần đọc |
 |---|---|---|
 | `Jenkinsfile` | Định nghĩa pipeline: stage, tham số, build/test/push/deploy | Muốn sửa luồng CI |
-| `jenkins/Dockerfile` | Image Jenkins: JDK17 + Maven 3.9 + Node 20 + Docker CLI + Compose | Muốn thêm tool vào CI |
+| `jenkins/Dockerfile` | Image Jenkins: JDK 21 + Maven 3.9 + Node 20 + Docker CLI + Compose | Muốn thêm tool vào CI |
 | `jenkins/plugins.txt` | Danh sách plugin Jenkins cài sẵn | Plugin thiếu/lỗi |
 | `docker-compose.jenkins.yml` | Chạy Jenkins container, map cổng 9090, mount `docker.sock` | Khởi động/tắt Jenkins |
 | `scripts/deploy.sh` | Chạy **trên EC2**: pull image, `up --wait`, smoke test | Deploy / rollback thủ công |
