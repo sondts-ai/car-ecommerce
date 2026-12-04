@@ -42,17 +42,17 @@ pipeline {
     parameters {
         string(
             name: 'IMAGE_PREFIX',
-            defaultValue: 'your-dockerhub-user',
+            defaultValue: 'dothaison1',
             description: 'Docker Hub namespace. Image sẽ là <prefix>/auth-service, <prefix>/frontend...'
         )
         string(
             name: 'PUBLIC_API_BASE_URL',
-            defaultValue: 'http://localhost:8080/api/v1',
+            defaultValue: 'http://16.176.169.184:8080/api/v1',
             description: 'URL API public mà trình duyệt gọi (thường là https://<domain>/api/v1 hoặc http://<EC2-IP>:8080/api/v1)'
         )
         booleanParam(
             name: 'USE_MOCK_API',
-            defaultValue: true,
+            defaultValue: false,
             description: 'Bật mock API trong bundle frontend (nên bật: catalog/lái thử/OTP vẫn dùng mock)'
         )
         booleanParam(
@@ -62,7 +62,7 @@ pipeline {
         )
         booleanParam(
             name: 'DEPLOY',
-            defaultValue: false,
+            defaultValue: true,
             description: 'Deploy lên EC2 sau khi push (chỉ branch main, bắt buộc PUSH_IMAGES=true)'
         )
         booleanParam(
@@ -82,7 +82,7 @@ pipeline {
         )
         string(
             name: 'DEPLOY_HOST',
-            defaultValue: '',
+            defaultValue: '16.176.169.184',
             description: 'IP hoặc DNS của EC2'
         )
         string(
@@ -92,7 +92,7 @@ pipeline {
         )
         string(
             name: 'PUBLIC_URL',
-            defaultValue: '',
+            defaultValue: 'http://16.176.169.184:3000',
             description: 'URL public để smoke test, ví dụ http://<EC2-IP>:3000'
         )
     }
@@ -264,7 +264,8 @@ pipeline {
                 sh """
                     echo "Chờ frontend nhận traffic..."
                     sleep 5
-                    curl -fsS --retry 10 --retry-delay 5 --retry-connrefused \
+                    curl -fsS --connect-timeout 5 --max-time 15 \
+                        --retry 10 --retry-delay 5 --retry-connrefused \
                         '${params.PUBLIC_URL}/api/health'
                     echo
                 """
