@@ -12,13 +12,15 @@ database/
 ├── customer_db/
 │   ├── schema.sql
 │   ├── seed.sql
-│   └── 001_test_drives.sql
+│   ├── 001_test_drives.sql
+│   └── 002_reviews.sql
 ├── vehicle_db/
 │   ├── schema.sql
 │   └── seed.sql
 ├── order_db/
 │   ├── schema.sql
-│   └── seed.sql
+│   ├── seed.sql
+│   └── 001_order_item_car_slug.sql
 └── payment_db/
     ├── schema.sql
     └── seed.sql
@@ -50,11 +52,22 @@ mysql -h127.0.0.1 -P3306 -ucar_app -p < database/payment_db/schema.sql
 mysql -h127.0.0.1 -P3306 -ucar_app -p < database/payment_db/seed.sql
 ```
 
-Nếu `customer_db` đã được tạo từ trước, chạy thêm migration tạo bảng lịch lái thử:
+Nếu database đã được tạo từ trước, chạy thêm các migration (idempotent, chạy lại được):
 
 ```bash
 mysql -h127.0.0.1 -P3306 -ucar_app -p < database/customer_db/001_test_drives.sql
+mysql -h127.0.0.1 -P3306 -ucar_app -p < database/customer_db/002_reviews.sql
+mysql -h127.0.0.1 -P3306 -ucar_app -p < database/order_db/001_order_item_car_slug.sql
+mysql -h127.0.0.1 -P3306 -ucar_app -p < database/fix_utf8_mojibake.sql
 ```
+
+`fix_utf8_mojibake.sql` sửa các dữ liệu tiếng Việt bị lỗi mã hoá (ví dụ
+`Showroom HÃ  Ná»™i` → `Showroom Hà Nội`) trong database đã seed từ phiên bản cũ.
+Database mới tạo từ `schema.sql` + `seed.sql` (đã có `SET NAMES utf8mb4`) không
+cần chạy file này.
+
+`002_reviews.sql` tạo bảng đánh giá mẫu xe có kiểm duyệt; `001_order_item_car_slug.sql`
+bổ sung `order_items.car_slug` để xác định khách đã đặt cọc đúng mẫu xe hay chưa.
 
 Trong DBeaver: mở từng file `schema.sql` → **Execute script** (Alt+X), sau đó mở `seed.sql` → **Execute script**.
 Các file dùng `CREATE ... IF NOT EXISTS` và `INSERT IGNORE` nên có thể chạy lại nhiều lần.
@@ -94,13 +107,14 @@ FLUSH PRIVILEGES;
 - Quan hệ N–N giữa `users` và `roles` qua `user_roles`.
 - Mật khẩu seed: `Admin@123` (BCrypt).
 
-### B. `customer_db` – Customer Service (2 bảng)
+### B. `customer_db` – Customer Service (4 bảng)
 
 | Bảng | Cột chính |
 |---|---|
 | `customers` | `id`, `user_id` (UNIQUE, tham chiếu logic `auth_db.users.id`), `full_name`, `birthday`, `gender`, timestamps |
 | `customer_addresses` | `id`, `customer_id` (FK), `receiver_name`, `phone`, `address`, `is_default` |
 | `test_drives` | Lịch lái thử, khách, xe, showroom, thời gian và trạng thái; dữ liệu sở hữu bởi Customer Service |
+| `customer_vehicle_reviews` | Đánh giá mẫu xe (rating, tiêu đề, nội dung, trạng thái duyệt) của khách đã cọc / lái thử |
 
 - Ràng buộc mỗi khách chỉ có **1 địa chỉ mặc định** bằng generated column + UNIQUE.
 - `customers.user_id` là tham chiếu logic xuyên service (không tạo FK vật lý).
@@ -147,7 +161,7 @@ FLUSH PRIVILEGES;
 | `carts` | `id`, `customer_id` (logic), `status`, timestamps |
 | `cart_items` | `id`, `cart_id` (FK), `vehicle_id` (logic), `added_at` |
 | `orders` | `id`, `order_code` (UNIQUE), `customer_id`, `subtotal`, `total_amount`, `deposit_amount`, `remaining_amount`, `status`, `reserved_until` |
-| `order_items` | `id`, `order_id` (FK), `vehicle_id`, `vehicle_name`, `vin`, `price` (snapshot) |
+| `order_items` | `id`, `order_id` (FK), `vehicle_id`, `car_slug`, `vehicle_name`, `vin`, `price` (snapshot) |
 | `order_status_history` | `id`, `order_id` (FK), `old_status`, `new_status`, `note`, `changed_by` |
 | `vehicle_reservations` | `id`, `vehicle_id`, `order_id` (FK), `customer_id`, `status`, `expires_at` |
 

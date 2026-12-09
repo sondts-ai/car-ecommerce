@@ -1,11 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { Car } from "@/lib/cars";
 import { StarRating } from "@/components/ui/StarRating";
 import { StarIcon } from "@/components/ui/icons";
-import { carsApi, getErrorDetails, getErrorMessage } from "@/lib/api";
-import type { ReviewDto } from "@/lib/api/types";
+import {
+  ApiError,
+  carsApi,
+  getErrorDetails,
+  getErrorMessage,
+  hasSession,
+  onAuthChange,
+} from "@/lib/api";
+import type { ReviewDto, ReviewEligibilityDto } from "@/lib/api/types";
 
 type Review = {
   id: string;
@@ -64,16 +72,20 @@ function toLocalReview(review: ReviewDto): Review {
   };
 }
 
-export function ReviewSection({ car }: { car: Car }) {  const [reviews, setReviews] = useState<Review[]>(SEED_REVIEWS.default);
+export function ReviewSection({ car }: { car: Car }) {
+  const [reviews, setReviews] = useState<Review[]>(SEED_REVIEWS.default);
   const [rating, setRating] = useState(5);
   const [hovered, setHovered] = useState(0);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [eligibility, setEligibility] = useState<ReviewEligibilityDto | null>(null);
+  const [eligibilityError, setEligibilityError] = useState("");
+  const [eligibilityLoading, setEligibilityLoading] = useState(true);
 
-  /* Tải đánh giá từ API; nếu lỗi thì giữ dữ liệu mẫu */
+  /* Tải đánh giá đã duyệt từ API; nếu lỗi thì giữ dữ liệu mẫu */
   useEffect(() => {
     let cancelled = false;
     carsApi
@@ -87,6 +99,54 @@ export function ReviewSection({ car }: { car: Car }) {  const [reviews, setRevie
       });
     return () => {
       cancelled = true;
+    };
+  }, [car.slug]);
+
+  /* Kiểm tra user đã đặt cọc / đặt lịch lái thử mẫu xe này chưa */
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadEligibility = () => {
+      if (!hasSession()) {
+        if (cancelled) return;
+        setLoggedIn(false);
+        setEligibility(null);
+        setEligibilityError("");
+        setEligibilityLoading(false);
+        return;
+      }
+
+      setEligibilityLoading(true);
+      setEligibilityError("");
+      carsApi
+        .getReviewEligibility(car.slug)
+        .then((data) => {
+          if (cancelled) return;
+          setLoggedIn(true);
+          setEligibility(data);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          if (err instanceof ApiError && err.status === 401) {
+            setLoggedIn(false);
+            setEligibility(null);
+          } else {
+            setLoggedIn(true);
+            setEligibilityError(
+              getErrorMessage(err, "Không kiểm tra được điều kiện đánh giá. Vui lòng thử lại."),
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setEligibilityLoading(false);
+        });
+    };
+
+    loadEligibility();
+    const unsubscribe = onAuthChange(loadEligibility);
+    return () => {
+      cancelled = true;
+      unsubscribe();
     };
   }, [car.slug]);
 
@@ -109,16 +169,21 @@ export function ReviewSection({ car }: { car: Car }) {  const [reviews, setRevie
       return;
     }
     setError("");
-    setSubmitted(false);
     setSubmitting(true);
     try {
       const created = await carsApi.createReview(car.slug, {
         rating,
         title: title.trim() || undefined,
         content: content.trim(),
+        carName: car.name,
       });
-      setReviews((prev) => [toLocalReview(created), ...prev]);
-      setSubmitted(true);
+      setEligibility((prev) => ({
+        canReview: false,
+        hasDeposit: prev?.hasDeposit ?? false,
+        hasTestDrive: prev?.hasTestDrive ?? false,
+        existingReview: created,
+        reason: "Bạn đã gửi đánh giá cho mẫu xe này và đang chờ kiểm duyệt.",
+      }));
       setTitle("");
       setContent("");
       setRating(5);
@@ -208,95 +273,149 @@ export function ReviewSection({ car }: { car: Car }) {  const [reviews, setRevie
             </article>
           ))}
 
-          {/* Form đánh giá */}
+          {/* Form đánh giá / điều kiện */}
           <div className="rounded-2xl border border-cream-200 bg-white p-5 sm:p-6">
             <h3 className="font-display text-xl text-ink-950">Viết đánh giá của bạn</h3>
             <p className="mt-1 text-[13px] text-ink-600/70">
-              Chia sẻ trải nghiệm thực tế để giúp khách hàng khác lựa chọn dễ hơn.
+              Chỉ khách đã đặt cọc hoặc đặt lịch lái thử mẫu xe này mới có thể đánh giá. Mọi đánh
+              giá đều được kiểm duyệt trước khi hiển thị.
             </p>
 
-            {submitted && (
-              <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-4 py-3 text-[13px] text-emerald-700">
-                Cảm ơn bạn! Đánh giá đã được ghi nhận và sẽ hiển thị sau khi kiểm duyệt.
-              </div>
-            )}
-
-            <form onSubmit={submitReview} className="mt-4 space-y-4">
-              <div>
-                <p className="field-label">Chấm điểm</p>
-                <div className="flex items-center gap-1.5" onMouseLeave={() => setHovered(0)}>
-                  {[1, 2, 3, 4, 5].map((star) => {
-                    const active = star <= (hovered || rating);
-                    return (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => setRating(star)}
-                        onMouseEnter={() => setHovered(star)}
-                        aria-label={`${star} sao`}
-                        aria-pressed={rating === star}
-                        className="rounded p-0.5 transition-transform hover:scale-110"
-                      >
-                        <StarIcon
-                          className={`h-7 w-7 transition-colors ${
-                            active ? "text-champagne-400" : "text-ink-600/20"
-                          }`}
-                        />
-                      </button>
-                    );
-                  })}
-                  <span className="ml-2 text-xs font-medium text-ink-700">
-                    {["Rất tệ", "Tệ", "Bình thường", "Tốt", "Tuyệt vời"][(hovered || rating) - 1]}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="review-title" className="field-label">
-                  Tiêu đề
-                </label>
-                <input
-                  id="review-title"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  maxLength={80}
-                  placeholder="Ví dụ: Xe vận hành êm, dịch vụ chuyên nghiệp"
-                  className="field"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="review-content" className="field-label">
-                  Nội dung đánh giá <span className="text-champagne-600">*</span>
-                </label>
-                <textarea
-                  id="review-content"
-                  rows={4}
-                  value={content}
-                  onChange={(event) => {
-                    setContent(event.target.value);
-                    if (error) setError("");
-                  }}
-                  maxLength={800}
-                  placeholder="Cảm nhận của bạn về thiết kế, vận hành, dịch vụ và quá trình nhận xe…"
-                  className={`field resize-none ${error ? "field-error" : ""}`}
-                  aria-invalid={Boolean(error)}
-                />
-                <div className="mt-1 flex justify-between">
-                  <span className="field-error-text !mt-0">{error}</span>
-                  <span className="text-[11px] text-ink-600/50">{content.length}/800</span>
-                </div>
-              </div>
-
-              <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-                <p className="text-[11px] text-ink-600/55">
-                  Đánh giá sẽ được kiểm duyệt trước khi hiển thị công khai.
+            {eligibilityLoading ? (
+              <p className="mt-4 rounded-xl bg-cream-100 px-4 py-3 text-[13px] text-ink-600">
+                Đang kiểm tra điều kiện đánh giá…
+              </p>
+            ) : !loggedIn ? (
+              <div className="mt-4 rounded-xl border border-champagne-400/40 bg-champagne-50 px-4 py-4">
+                <p className="text-[13px] text-ink-800">
+                  Bạn cần đăng nhập bằng tài khoản đã đặt cọc hoặc đặt lịch lái thử để đánh giá.
                 </p>
-                <button type="submit" disabled={submitting} className="btn-primary px-7">
-                  {submitting ? "Đang gửi…" : "Gửi đánh giá"}
-                </button>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link href="/login" className="btn-primary px-5 py-2 text-xs">
+                    Đăng nhập để đánh giá
+                  </Link>
+                  <Link href="/register" className="btn-outline px-5 py-2 text-xs">
+                    Tạo tài khoản
+                  </Link>
+                </div>
               </div>
-            </form>
+            ) : eligibilityError ? (
+              <div className="mt-4 rounded-xl border border-red-300/70 bg-red-50 px-4 py-3 text-[13px] text-red-700">
+                {eligibilityError}
+              </div>
+            ) : eligibility?.existingReview ? (
+              <div
+                className={`mt-4 rounded-xl border px-4 py-3 text-[13px] ${
+                  eligibility.existingReview.status === "approved"
+                    ? "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-700"
+                    : "border-amber-400/40 bg-amber-50 text-amber-800"
+                }`}
+              >
+                <p className="font-semibold">
+                  {eligibility.existingReview.status === "approved"
+                    ? "Đánh giá của bạn đã được duyệt và hiển thị công khai."
+                    : "Đánh giá của bạn đang chờ admin kiểm duyệt."}
+                </p>
+                <p className="mt-1.5 leading-relaxed">
+                  “{eligibility.existingReview.title}” — {eligibility.existingReview.content}
+                </p>
+              </div>
+            ) : !eligibility?.canReview ? (
+              <div className="mt-4 rounded-xl border border-cream-300 bg-cream-100 px-4 py-4">
+                <p className="text-[13px] text-ink-800">
+                  {eligibility?.reason ??
+                    "Bạn cần đặt cọc hoặc đặt lịch lái thử mẫu xe này trước khi đánh giá."}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link href={`/cars/${car.slug}/deposit`} className="btn-primary px-5 py-2 text-xs">
+                    Đặt cọc xe này
+                  </Link>
+                  <Link
+                    href={`/cars/${car.slug}/test-drive`}
+                    className="btn-outline px-5 py-2 text-xs"
+                  >
+                    Đặt lịch lái thử
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={submitReview} className="mt-4 space-y-4">
+                <div>
+                  <p className="field-label">Chấm điểm</p>
+                  <div className="flex items-center gap-1.5" onMouseLeave={() => setHovered(0)}>
+                    {[1, 2, 3, 4, 5].map((star) => {
+                      const active = star <= (hovered || rating);
+                      return (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setRating(star)}
+                          onMouseEnter={() => setHovered(star)}
+                          aria-label={`${star} sao`}
+                          aria-pressed={rating === star}
+                          className="rounded p-0.5 transition-transform hover:scale-110"
+                        >
+                          <StarIcon
+                            className={`h-7 w-7 transition-colors ${
+                              active ? "text-champagne-400" : "text-ink-600/20"
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                    <span className="ml-2 text-xs font-medium text-ink-700">
+                      {["Rất tệ", "Tệ", "Bình thường", "Tốt", "Tuyệt vời"][(hovered || rating) - 1]}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="review-title" className="field-label">
+                    Tiêu đề
+                  </label>
+                  <input
+                    id="review-title"
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    maxLength={80}
+                    placeholder="Ví dụ: Xe vận hành êm, dịch vụ chuyên nghiệp"
+                    className="field"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="review-content" className="field-label">
+                    Nội dung đánh giá <span className="text-champagne-600">*</span>
+                  </label>
+                  <textarea
+                    id="review-content"
+                    rows={4}
+                    value={content}
+                    onChange={(event) => {
+                      setContent(event.target.value);
+                      if (error) setError("");
+                    }}
+                    maxLength={800}
+                    placeholder="Cảm nhận của bạn về thiết kế, vận hành, dịch vụ và quá trình nhận xe…"
+                    className={`field resize-none ${error ? "field-error" : ""}`}
+                    aria-invalid={Boolean(error)}
+                  />
+                  <div className="mt-1 flex justify-between">
+                    <span className="field-error-text !mt-0">{error}</span>
+                    <span className="text-[11px] text-ink-600/50">{content.length}/800</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                  <p className="text-[11px] text-ink-600/55">
+                    Đánh giá sẽ được kiểm duyệt trước khi hiển thị công khai.
+                  </p>
+                  <button type="submit" disabled={submitting} className="btn-primary px-7">
+                    {submitting ? "Đang gửi…" : "Gửi đánh giá"}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </div>

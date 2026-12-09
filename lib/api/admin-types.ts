@@ -1,3 +1,5 @@
+import type { ReviewDto, ReviewStatus } from "./types";
+
 /* ---------------------- Admin Pagination & Enums ------------------------- */
 
 export type AdminPageResponse<T> = {
@@ -282,4 +284,27 @@ export type VehicleListParams = AdminListParams & {
   condition?: VehicleCondition | "";
   minPrice?: number;
   maxPrice?: number;
+};
+
+/* --------------------------- Review Moderation --------------------------- */
+
+export type AdminReview = ReviewDto & {
+  carName: string;
+};
+
+export type AdminReviewStats = {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+};
+
+export type AdminReviewListResponse = {
+  items: AdminReview[];
+  stats: AdminReviewStats;
+};
+
+export type AdminReviewListParams = {
+  status?: ReviewStatus | "";
+  q?: string;
 };

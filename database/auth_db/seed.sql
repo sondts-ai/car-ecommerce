@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- ============================================================================
 -- AUTH_DB - SEED DATA
 -- Yêu cầu: đã chạy schema.sql của database này trước.

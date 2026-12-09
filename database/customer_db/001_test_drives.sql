@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- Idempotent migration for deployments whose customer_db predates test-drive support.
 USE customer_db;
 

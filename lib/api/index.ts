@@ -11,6 +11,7 @@ export { adminCarApi } from "./services/admin-car.service";
 export { adminInventoryApi } from "./services/admin-inventory.service";
 export { adminOrderApi } from "./services/admin-order.service";
 export { adminTestDriveApi } from "./services/admin-test-drive.service";
+export { adminReviewApi } from "./services/admin-review.service";
 export {
   getAccessToken,
   getRefreshToken,

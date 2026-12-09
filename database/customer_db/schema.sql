@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- ============================================================================
 -- CUSTOMER_DB - SCHEMA
 -- MySQL 8.0+ | utf8mb4 | InnoDB
@@ -70,3 +72,26 @@ CREATE TABLE IF NOT EXISTS test_drives (
     KEY idx_test_drives_user_created (user_id, created_at),
     KEY idx_test_drives_showroom_date (showroom_id, drive_date)
 ) ENGINE=InnoDB COMMENT='Persistent customer test-drive appointments';
+
+-- Đánh giá mẫu xe do khách đã đặt cọc / lái thử gửi; admin kiểm duyệt trước khi công khai.
+CREATE TABLE IF NOT EXISTS customer_vehicle_reviews (
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    customer_id  BIGINT UNSIGNED NOT NULL,
+    car_slug     VARCHAR(100)    NOT NULL,
+    car_name     VARCHAR(150)    NOT NULL,
+    rating       INT UNSIGNED    NOT NULL,
+    title        VARCHAR(120)    NOT NULL,
+    content      TEXT            NOT NULL,
+    status       ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
+    verified     BOOLEAN         NOT NULL DEFAULT TRUE,
+    moderated_at DATETIME        DEFAULT NULL,
+    created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                 ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_reviews_car_status (car_slug, status, created_at),
+    KEY idx_reviews_customer (customer_id, created_at),
+    CONSTRAINT fk_reviews_customer FOREIGN KEY (customer_id)
+        REFERENCES customers (id) ON DELETE CASCADE,
+    CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB COMMENT='Đánh giá mẫu xe của khách (có kiểm duyệt)';

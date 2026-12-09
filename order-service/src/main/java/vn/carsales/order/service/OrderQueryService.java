@@ -15,6 +15,9 @@ import java.time.LocalDateTime;
 
 @Service
 public class OrderQueryService {
+    private static final Set<OrderStatus> REVIEW_DEPOSIT_STATUSES =
+            Set.of(OrderStatus.DEPOSIT_PAID, OrderStatus.CONFIRMED, OrderStatus.COMPLETED);
+    private static final java.math.BigDecimal MIN_DEPOSIT = new java.math.BigDecimal("20000000");
     private final CartRepository carts;private final CartItemRepository cartItems;
     private final CustomerOrderRepository orders;private final OrderItemRepository orderItems;
     private final OrderStatusHistoryRepository history;private final CustomerIdentityClient customerIdentity;
@@ -99,6 +102,9 @@ public class OrderQueryService {
     @Transactional
     public OrderView createOrder(Long userId,String token,CreateOrderRequest request){
         Long customerId=customerIdentity.customerId(userId,token);
+        if(request.depositAmount().compareTo(MIN_DEPOSIT)<0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Số tiền đặt cọc tối thiểu là 20.000.000 ₫");
         if(request.depositAmount().compareTo(request.price())>0)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Deposit cannot exceed order total");
         CustomerOrder order=new CustomerOrder();
@@ -110,6 +116,7 @@ public class OrderQueryService {
         order.setNote(request.note());
         CustomerOrder saved=orders.save(order);
         OrderItem item=new OrderItem(); item.setOrderId(saved.getId()); item.setVehicleId(request.vehicleId());
+        item.setCarSlug(request.carSlug()==null||request.carSlug().isBlank()?null:request.carSlug().trim());
         item.setVehicleName(request.vehicleName()); item.setVin(request.vin()); item.setPrice(request.price()); orderItems.save(item);
         OrderStatusHistory change=new OrderStatusHistory(); change.setOrderId(saved.getId()); change.setNewStatus(OrderStatus.PENDING_DEPOSIT);
         change.setNote("Order created"); history.save(change);
@@ -130,10 +137,17 @@ public class OrderQueryService {
         CustomerOrder order=ownedOrder(orderId,customerId);
         return new OrderOwnershipView(order.getId(),order.getCustomerId(),order.getDepositAmount(),order.getTotalAmount());
     }
+    @Transactional(readOnly=true)
+    public DepositEligibilityView depositEligibility(Long customerId,String carSlug){
+        if(customerId==null||carSlug==null||!carSlug.matches("^[a-zA-Z0-9-]{1,100}$"))
+            return new DepositEligibilityView(false,null);
+        List<String> codes=orders.findEligibleDepositCodes(customerId,carSlug,REVIEW_DEPOSIT_STATUSES);
+        return new DepositEligibilityView(!codes.isEmpty(),codes.isEmpty()?null:codes.get(0));
+    }
     private Cart activeCart(Long customerId){return carts.findByCustomerIdAndStatus(customerId,CartStatus.ACTIVE).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Active cart not found"));}
     private CustomerOrder ownedOrder(Long orderId,Long customerId){return orders.findByIdAndCustomerId(orderId,customerId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found"));}
     private CartView cartView(Cart c,List<CartItem> items){return new CartView(c.getId(),c.getStatus(),c.getCreatedAt(),c.getUpdatedAt(),items.stream().map(i->new CartItemView(i.getVehicleId(),i.getAddedAt())).toList());}
-    private OrderItemView itemView(OrderItem i){return new OrderItemView(i.getVehicleId(),i.getVehicleName(),i.getVin(),i.getPrice());}
+    private OrderItemView itemView(OrderItem i){return new OrderItemView(i.getVehicleId(),i.getCarSlug(),i.getVehicleName(),i.getVin(),i.getPrice());}
     private OrderView orderView(CustomerOrder o,List<OrderItemView> items){return new OrderView(o.getId(),o.getOrderCode(),o.getSubtotal(),o.getTotalAmount(),o.getDepositAmount(),o.getRemainingAmount(),o.getStatus(),o.getReservedUntil(),o.getNote(),o.getCreatedAt(),o.getUpdatedAt(),items);}
     private AdminOrderView adminOrderView(CustomerOrder o,List<OrderItemView> items){return new AdminOrderView(o.getId(),o.getOrderCode(),o.getCustomerId(),o.getSubtotal(),o.getTotalAmount(),o.getDepositAmount(),o.getRemainingAmount(),o.getStatus(),o.getReservedUntil(),o.getNote(),o.getCreatedAt(),o.getUpdatedAt(),items);}
 }

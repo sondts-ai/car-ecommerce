@@ -175,8 +175,9 @@ PATCH body: `{ fullName?, phone?, birthday?, address?, city?, newsletter? }` →
 | GET | `/cars` | Danh sách + tìm kiếm + lọc + phân trang | — |
 | GET | `/cars/{slug}` | Chi tiết mẫu xe | — |
 | GET | `/cars/{slug}/availability` | Kiểm tra tồn kho (UC: Check availability) | — |
-| GET | `/cars/{slug}/reviews` | Danh sách đánh giá | — |
-| POST | `/cars/{slug}/reviews` | Gửi đánh giá | — (khách: `verified: false`; đã đăng nhập: `true`) |
+| GET | `/cars/{slug}/reviews` | Danh sách đánh giá **đã duyệt** | — |
+| GET | `/cars/{slug}/reviews/eligibility` | Kiểm tra user có được đánh giá mẫu xe này | ✓ |
+| POST | `/cars/{slug}/reviews` | Gửi đánh giá (chờ kiểm duyệt) | ✓ (đã cọc hoặc đã đặt lịch lái thử mẫu xe đó) |
 
 **Query `GET /cars`**
 
@@ -206,7 +207,51 @@ PATCH body: `{ fullName?, phone?, birthday?, address?, city?, newsletter? }` →
 }
 ```
 
-**Create review** — `{ rating: 1..5, title?, content }` (content ≥ 20 ký tự).
+**Create review** — `{ rating: 1..5, title?, content }` (content từ 20 đến 800 ký tự).
+
+Điều kiện: user phải đăng nhập và đã có **đơn đặt cọc** ở trạng thái `paid`/`confirmed`/`completed`
+hoặc **lịch lái thử** ở trạng thái `pending`/`confirmed`/`completed` cho đúng `carSlug`.
+Review mới có `status: "pending"` và chỉ hiển thị công khai sau khi Admin duyệt.
+
+`GET /cars/{slug}/reviews/eligibility` trả về:
+
+```json
+{
+  "success": true,
+  "data": {
+    "canReview": true,
+    "hasDeposit": true,
+    "hasTestDrive": false,
+    "depositCode": "DC-20261112-8F2K",
+    "reason": "Bạn đã gửi đánh giá cho mẫu xe này và đang chờ kiểm duyệt.",
+    "existingReview": { "id": "rv_...", "status": "pending" }
+  }
+}
+```
+
+Nếu chưa đủ điều kiện, `POST` trả `403 REVIEW_NOT_ELIGIBLE`; chưa đăng nhập trả `401`.
+Mỗi user chỉ có một review `pending`/`approved` cho một mẫu xe.
+
+**Backend thật (`customer-service`)**
+
+Khi chạy với `NEXT_PUBLIC_USE_BACKEND_SERVICES=true`, đánh giá được lưu bền trong
+`customer_db.customer_vehicle_reviews` và frontend gọi trực tiếp các endpoint sau
+(qua gateway, cùng envelope `{ success, data, message }`):
+
+| Method | Path | Mô tả | Auth |
+| --- | --- | --- | --- |
+| GET | `/reviews?carSlug={slug}` | Danh sách đánh giá đã duyệt | — |
+| GET | `/reviews/eligibility?carSlug={slug}` | Kiểm tra điều kiện đánh giá | ✓ CUSTOMER |
+| POST | `/reviews` | Gửi đánh giá, body `{ carSlug, carName?, rating, title?, content }` | ✓ CUSTOMER |
+| GET | `/admin/reviews?status=&q=` | Danh sách + thống kê kiểm duyệt | ✓ ADMIN |
+| PUT | `/admin/reviews/{id}` | Duyệt / từ chối / sửa nội dung | ✓ ADMIN |
+| DELETE | `/admin/reviews/{id}` | Xoá đánh giá | ✓ ADMIN |
+
+`customer-service` xác minh điều kiện đặt cọc bằng cách gọi nội bộ
+`GET /api/v1/me/internal/reviews/deposit-eligibility` của `order-service`
+(header `X-Internal-Key`, không lộ ra gateway) và kiểm tra lịch lái thử trong
+`customer_db.test_drives`. Đơn cọc hợp lệ khi `order_items.car_slug` trùng mẫu xe
+và đơn ở trạng thái `DEPOSIT_PAID`/`CONFIRMED`/`COMPLETED`.
 
 ### 4.5 Deposits
 
@@ -227,7 +272,7 @@ PATCH body: `{ fullName?, phone?, birthday?, address?, city?, newsletter? }` →
 }
 ```
 
-`amount`: tối thiểu 10.000.000 ₫, tối đa 30% giá xe. Nếu xe hết hàng → `409 OUT_OF_STOCK`.
+`amount`: tối thiểu **20.000.000 ₫**, tối đa 30% giá xe. Nếu xe hết hàng → `409 OUT_OF_STOCK`.
 
 Trả về `DepositDto` gồm `id`, `code` (`DC-YYYYMMDD-XXXX`), `status: "pending_payment"`, `holdUntil` (+15 phút).
 
@@ -236,14 +281,31 @@ Trả về `DepositDto` gồm `id`, `code` (`DC-YYYYMMDD-XXXX`), `status: "pendi
 | Method | Path | Mô tả |
 | --- | --- | --- |
 | POST | `/payments/intent` | Tạo giao dịch cho đơn cọc |
-| POST | `/payments/{id}/confirm` | Xác nhận thanh toán (mock: luôn thành công) |
+| POST | `/payments/{id}/confirm` | Xác nhận thanh toán thủ công (mock/demo) |
+| POST | `/payments/vnpay/create` | Tạo URL thanh toán VNPay thật |
+| GET | `/payments/vnpay/return` | VNPay redirect trình duyệt về; xác thực chữ ký rồi chuyển sang trang kết quả |
+| GET | `/payments/vnpay/ipn` | VNPay gọi server-to-server xác nhận giao dịch |
 
 ```json
 // POST /api/payments/intent
 { "depositId": "dep_xxx", "method": "vnpay" }   // vnpay | visa | transfer | showroom
+
+// POST /api/payments/vnpay/create (backend thật)
+{ "orderId": 12, "amount": 20000000, "gateway": "VNPAY" }
+// → { paymentId, orderId, transactionCode, paymentUrl }
 ```
 
-Ở chế độ demo, không kết nối cổng/không trừ tiền: bấm xác nhận sẽ đánh dấu payment `succeeded`, cập nhật đơn sang `DEPOSIT_PAID` và gia hạn giữ xe. Intent hiện có được dùng lại khi khách thử thanh toán lại.
+Với VNPay thật, frontend chuyển trình duyệt sang `paymentUrl`. VNPay gọi lại
+`/payments/vnpay/return` (và `/ipn`), backend kiểm tra HMAC-SHA512, số tiền và
+`vnp_ResponseCode`, sau đó đánh dấu payment `PAID`, transaction `SUCCESS`, cập nhật
+đơn sang `DEPOSIT_PAID` rồi redirect về `/payment/vnpay-result`.
+
+Cấu hình sandbox nằm trong `payment-service/src/main/resources/application.yml`
+và có thể ghi đè bằng env: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAY_URL`,
+`VNPAY_RETURN_URL`, `VNPAY_FRONTEND_RETURN_URL`.
+
+Ở chế độ mock (không bật backend), bấm xác nhận sẽ đánh dấu payment `succeeded`
+ngay, không kết nối cổng thanh toán.
 
 ### 4.7 Test drives
 
@@ -282,6 +344,12 @@ Các endpoint dưới đây yêu cầu JWT có role `ADMIN`.
 | PUT | `/admin/orders/{id}/status` | Xác nhận đơn đã đặt cọc hoặc hủy đơn chưa thanh toán |
 | GET | `/admin/test-drives` | Danh sách lịch lái thử toàn hệ thống |
 | PUT | `/admin/test-drives/{id}/status` | Đồng ý (`CONFIRMED`), từ chối (`REJECTED`), hoàn tất hoặc hủy lịch |
+| GET | `/admin/reviews` | Danh sách đánh giá + thống kê `pending`/`approved`/`rejected` |
+| PUT | `/admin/reviews/{id}` | Duyệt / từ chối / sửa `title`, `content`, `rating` |
+| DELETE | `/admin/reviews/{id}` | Xoá đánh giá |
+
+> Với backend thật, các endpoint `/admin/reviews` do `customer-service` đảm nhiệm
+> và yêu cầu role `ADMIN`; dữ liệu nằm trong MySQL nên không mất khi restart frontend.
 
 Order Service chỉ cho phép `PENDING_DEPOSIT → CANCELLED` và
 `DEPOSIT_PAID → CONFIRMED`; xác nhận thanh toán vẫn do Payment Service thực hiện.
@@ -325,9 +393,10 @@ Danh sách hàm có sẵn:
 | --- | --- |
 | `authApi` | `login`, `register`, `logout`, `forgotPassword`, `verifyOtp`, `resetPassword`, `changePassword` |
 | `profileApi` | `getMe`, `updateMe` |
-| `carsApi` | `list`, `getBySlug`, `checkAvailability`, `listReviews`, `createReview` |
+| `carsApi` | `list`, `getBySlug`, `checkAvailability`, `listReviews`, `getReviewEligibility`, `createReview` |
+| `adminReviewApi` | `list`, `update`, `remove` |
 | `depositsApi` | `create`, `get`, `list` |
-| `paymentsApi` | `createIntent`, `confirm` |
+| `paymentsApi` | `createIntent`, `createVnpayUrl`, `confirm` |
 | `testDrivesApi` | `create`, `list`, `slots` |
 
 ---

@@ -33,6 +33,20 @@ public final class PaymentDtos {
             String transactionCode,
             LocalDateTime createdAt) {}
 
+    public record VnpayUrlView(
+            Long paymentId,
+            Long orderId,
+            String transactionCode,
+            String paymentUrl) {}
+
+    public record VnpayCallbackView(
+            boolean success,
+            Long paymentId,
+            Long orderId,
+            String transactionCode,
+            String responseCode,
+            String message) {}
+
     public record RefundView(
             Long id,
             Long paymentId,

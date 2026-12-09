@@ -12,6 +12,8 @@ import java.util.Optional;
 public interface TestDriveRepository extends JpaRepository<TestDrive, Long> {
     List<TestDrive> findByUserIdOrderByCreatedAtDesc(Long userId);
     Optional<TestDrive> findByIdAndUserId(Long id, Long userId);
+    Optional<TestDrive> findFirstByUserIdAndCarSlugAndStatusInOrderByCreatedAtDesc(
+            Long userId, String carSlug, Collection<TestDriveStatus> statuses);
     List<TestDrive> findAllByOrderByCreatedAtDesc();
     List<TestDrive> findByCarSlugAndShowroomIdAndDriveDateAndStatusNotIn(
             String carSlug, String showroomId, LocalDate driveDate,

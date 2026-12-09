@@ -7,7 +7,7 @@ import { generateCode, nowIso, store } from "../_lib/store";
 
 export const dynamic = "force-dynamic";
 
-const MIN_DEPOSIT = 10_000_000;
+const MIN_DEPOSIT = 20_000_000;
 
 /** GET /api/deposits — danh sách đơn của khách đang đăng nhập */
 export async function GET(request: Request) {
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
 
   const amount = Number(body.amount);
   if (!Number.isFinite(amount) || amount < MIN_DEPOSIT) {
-    errors.amount = "Số tiền đặt cọc tối thiểu là 10.000.000 ₫.";
+    errors.amount = "Số tiền đặt cọc tối thiểu là 20.000.000 ₫.";
   } else if (car && amount > car.price * 0.3) {
     errors.amount = "Số tiền đặt cọc không vượt quá 30% giá trị xe.";
   }

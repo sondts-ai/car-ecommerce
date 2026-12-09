@@ -78,7 +78,7 @@ Nền tảng thương mại điện tử bán ô tô gồm **frontend Next.js** 
 ├── order-service/           # Đơn đặt cọc, lịch sử đơn             :8083
 ├── car-service/             # Danh mục hãng / dòng / phiên bản     :8084
 ├── inventory-service/       # Xe cụ thể, chi nhánh, ảnh, giấy tờ    :8085
-├── payment-service/         # Thanh toán đặt cọc (mô phỏng)        :8086
+├── payment-service/         # Thanh toán đặt cọc + VNPay sandbox   :8086
 ├── database/                # Schema + seed cho 5 database
 ├── docker/
 │   ├── nginx/default.conf   # Route API gateway
@@ -244,6 +244,23 @@ NEXT_PUBLIC_ADMIN_CAR_API_URL=http://localhost:8084/api/v1
 NEXT_PUBLIC_ADMIN_INVENTORY_API_URL=http://localhost:8085/api/v1
 NEXT_PUBLIC_PAYMENT_API_URL=http://localhost:8086/api/v1
 ```
+
+### VNPay sandbox
+
+`payment-service` đã tích hợp VNPay (HMAC-SHA512). Cấu hình mặc định dùng sandbox
+trong `payment-service/src/main/resources/application.yml`; có thể ghi đè bằng env:
+
+```env
+VNPAY_TMN_CODE=EVE0ERE4
+VNPAY_HASH_SECRET=...
+VNPAY_PAY_URL=https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html
+VNPAY_RETURN_URL=http://localhost:8090/api/v1/payments/vnpay/return
+VNPAY_FRONTEND_RETURN_URL=http://localhost:3000/payment/vnpay-result
+```
+
+Mức đặt cọc tối thiểu là **20.000.000 ₫** (UI, mock API và backend đều kiểm tra).
+Khi chạy production, đổi `VNPAY_PAY_URL`/`VNPAY_RETURN_URL`/`VNPAY_FRONTEND_RETURN_URL`
+sang domain public thật.
 
 ---
 
@@ -425,7 +442,7 @@ IMAGE_PREFIX=<dockerhub-username> IMAGE_TAG=<tag> ./scripts/deploy.sh
 | Hạng mục | Trạng thái |
 |---|---|
 | 6 backend Spring Boot + JWT | ✅ chạy thật |
-| Đặt cọc + thanh toán (mô phỏng) | ✅ Order + Payment Service |
+| Đặt cọc + thanh toán VNPay sandbox | ✅ Order + Payment Service |
 | Lịch lái thử + admin duyệt | ✅ Customer Service |
 | Admin UI (`/admin`) | ✅ Next.js |
 | Catalog xe công khai | ⚠️ mock (`app/api/cars`) |

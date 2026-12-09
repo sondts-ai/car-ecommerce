@@ -51,6 +51,14 @@ public class OrderController {
         if(!internalKey.equals(key)) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN,"Invalid internal key");
         return ApiResponse.ok("Order ownership",service.verifyOwnership(orderId,customerId));
     }
+    @GetMapping("/internal/reviews/deposit-eligibility")
+    public ApiResponse<OrderDtos.DepositEligibilityView> depositEligibility(
+            @RequestHeader("X-Internal-Key") String key,
+            @RequestParam("customerId") Long customerId,
+            @RequestParam("carSlug") String carSlug){
+        if(!internalKey.equals(key)) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN,"Invalid internal key");
+        return ApiResponse.ok("Review deposit eligibility",service.depositEligibility(customerId,carSlug));
+    }
     @PostMapping("/internal/orders/{orderId}/deposit-paid")
     public ApiResponse<Void> markDepositPaid(@RequestHeader("X-Internal-Key")String key,@PathVariable Long orderId,@Valid @RequestBody OrderDtos.DepositPaidRequest request){
         if(!internalKey.equals(key)) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN,"Invalid internal key");

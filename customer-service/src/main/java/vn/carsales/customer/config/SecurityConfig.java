@@ -30,7 +30,11 @@ public class SecurityConfig {
           }))
           .authorizeHttpRequests(a->a
               .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+              .requestMatchers("/api/v1/admin/reviews", "/api/v1/admin/reviews/**").hasRole("ADMIN")
               .requestMatchers("/api/v1/admin/test-drives", "/api/v1/admin/test-drives/**").hasRole("ADMIN")
+              .requestMatchers(HttpMethod.GET, "/api/v1/reviews").permitAll()
+              .requestMatchers(HttpMethod.GET, "/api/v1/reviews/eligibility").hasRole("CUSTOMER")
+              .requestMatchers(HttpMethod.POST, "/api/v1/reviews").hasRole("CUSTOMER")
               .requestMatchers(HttpMethod.POST, "/api/v1/test-drives").hasRole("CUSTOMER")
               .requestMatchers(HttpMethod.GET, "/api/v1/test-drives/slots").permitAll()
               .requestMatchers(HttpMethod.GET, "/api/v1/test-drives").hasRole("CUSTOMER")

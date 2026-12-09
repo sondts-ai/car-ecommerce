@@ -41,6 +41,9 @@ public class SecurityConfig {
                         }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        // VNPay gọi Return URL/IPN không kèm JWT; xác thực bằng chữ ký HMAC-SHA512.
+                        .requestMatchers("/api/v1/payments/vnpay/return",
+                                "/api/v1/payments/vnpay/ipn").permitAll()
                         .requestMatchers("/api/v1/payments/**").hasRole("CUSTOMER")
                         .anyRequest().permitAll())
                 .addFilterBefore(new JwtAuthenticationFilter(jwt), UsernamePasswordAuthenticationFilter.class)

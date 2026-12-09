@@ -8,4 +8,6 @@ import vn.carsales.payment.domain.TransactionStatus;
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, Long> {
     Optional<PaymentTransaction> findFirstByPaymentIdAndTransactionStatusOrderByCreatedAtDesc(
             Long paymentId, TransactionStatus status);
+
+    Optional<PaymentTransaction> findByTransactionCode(String transactionCode);
 }

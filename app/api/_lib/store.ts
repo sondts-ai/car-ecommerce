@@ -109,6 +109,7 @@ function seedReviews(): ReviewDto[] {
       content: seed.content,
       createdAt: isoDaysFromNow(-seed.days),
       verified: seed.verified,
+      status: "approved" as const,
     })),
   );
 }

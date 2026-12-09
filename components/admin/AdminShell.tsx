@@ -13,6 +13,7 @@ const ADMIN_NAV = [
   { href: "/admin/vehicles", label: "Kho xe cụ thể", exact: false },
   { href: "/admin/orders", label: "Đơn đặt cọc", exact: false },
   { href: "/admin/test-drives", label: "Lịch lái thử", exact: false },
+  { href: "/admin/reviews", label: "Kiểm duyệt đánh giá", exact: false },
   { href: "/admin/branches", label: "Chi nhánh showroom", exact: false },
 ];
 

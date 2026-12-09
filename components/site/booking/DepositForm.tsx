@@ -167,7 +167,7 @@ export function DepositForm({ car }: DepositFormProps) {
     if (phoneError) nextErrors.phone = phoneError;
     const emailError = validateEmail(form.email);
     if (emailError) nextErrors.email = emailError;
-    if (depositAmount < 10_000_000) nextErrors.deposit = "Số tiền đặt cọc tối thiểu là 10.000.000 ₫.";
+    if (depositAmount < 20_000_000) nextErrors.deposit = "Số tiền đặt cọc tối thiểu là 20.000.000 ₫.";
     else if (depositAmount > car.price * 0.3)
       nextErrors.deposit = "Số tiền đặt cọc không vượt quá 30% giá trị xe.";
     if (!form.agree) nextErrors.agree = "Vui lòng đồng ý với điều khoản đặt cọc.";
@@ -215,10 +215,23 @@ export function DepositForm({ car }: DepositFormProps) {
     setSubmitError(null);
     setSubmitting(true);
     try {
+      const numericOrderId = /^\d+$/.test(deposit.id) ? Number(deposit.id) : undefined;
+
+      /* VNPay thật: chuyển trình duyệt sang cổng thanh toán, kết quả xử lý ở /payment/vnpay-result. */
+      if (form.paymentMethod === "vnpay" && API_CONFIG.useBackendServices) {
+        if (!numericOrderId) {
+          throw new Error("Không xác định được đơn hàng để thanh toán VNPay.");
+        }
+        const vnpay = await paymentsApi.createVnpayUrl({
+          orderId: numericOrderId,
+          amount: deposit.amount,
+        });
+        window.location.assign(vnpay.paymentUrl);
+        return;
+      }
+
       let intentId = paymentIntentId;
       if (!intentId) {
-        const numericOrderId =
-          API_CONFIG.useBackendServices && /^\d+$/.test(deposit.id) ? Number(deposit.id) : undefined;
         const intent = await paymentsApi.createIntent({
           depositId: deposit.id,
           method: form.paymentMethod,
@@ -350,7 +363,7 @@ export function DepositForm({ car }: DepositFormProps) {
                   <p className="field-label mb-0">
                     Số tiền đặt cọc <span className="text-champagne-600">*</span>
                   </p>
-                  <p className="text-xs text-ink-600/60">Tối thiểu 10 triệu · Tối đa 30% giá xe</p>
+                  <p className="text-xs text-ink-600/60">Tối thiểu 20 triệu · Tối đa 30% giá xe</p>
                 </div>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   {DEPOSIT_OPTIONS.map((option) => {
@@ -527,7 +540,9 @@ export function DepositForm({ car }: DepositFormProps) {
                 Chọn phương thức thanh toán
               </h1>
               <p className="mt-2 text-sm text-ink-600/75">
-                Chế độ demo: không trừ tiền qua cổng thanh toán. Khi nhấn xác nhận, giao dịch sẽ được ghi nhận thành công ngay.
+                {API_CONFIG.useBackendServices && form.paymentMethod === "vnpay"
+                  ? "Bạn sẽ được chuyển đến cổng thanh toán VNPay. Sau khi thanh toán thành công, hệ thống tự xác nhận và giữ xe cho bạn."
+                  : "Chế độ demo: không trừ tiền qua cổng thanh toán. Khi nhấn xác nhận, giao dịch sẽ được ghi nhận thành công ngay."}
               </p>
             </header>
 
@@ -613,6 +628,11 @@ export function DepositForm({ car }: DepositFormProps) {
                 {submitting ? (
                   <>
                     <Spinner /> Đang xử lý giao dịch…
+                  </>
+                ) : form.paymentMethod === "vnpay" && API_CONFIG.useBackendServices ? (
+                  <>
+                    Thanh toán qua VNPay · {formatVnd(depositAmount)}
+                    <ArrowRightIcon className="h-4 w-4" />
                   </>
                 ) : (
                   <>

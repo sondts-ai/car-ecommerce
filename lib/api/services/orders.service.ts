@@ -6,6 +6,7 @@ import { profileApi } from "./profile.service";
 export type CreateOrderPayload = {
   fullName: string;
   vehicleId: number;
+  carSlug?: string;
   vehicleName: string;
   vin: string;
   price: number;

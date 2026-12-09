@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- ============================================================================
 -- ORDER_DB - SCHEMA
 -- MySQL 8.0+ | utf8mb4 | InnoDB
@@ -67,12 +69,14 @@ CREATE TABLE IF NOT EXISTS order_items (
     id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     order_id     BIGINT UNSIGNED NOT NULL,
     vehicle_id   BIGINT UNSIGNED NOT NULL COMMENT 'Logic ref -> vehicle_db.vehicles.id',
+    car_slug     VARCHAR(100)    DEFAULT NULL COMMENT 'Slug mẫu xe, dùng để xét điều kiện đánh giá',
     vehicle_name VARCHAR(255)    NOT NULL COMMENT 'Snapshot tên dòng xe / phiên bản',
     vin          VARCHAR(17)     NOT NULL COMMENT 'Snapshot số khung',
     price        DECIMAL(15,2)   NOT NULL COMMENT 'Snapshot giá tại thời điểm đặt',
     PRIMARY KEY (id),
     UNIQUE KEY uk_order_items (order_id, vehicle_id),
     KEY idx_order_items_vehicle (vehicle_id),
+    KEY idx_order_items_car_slug (car_slug),
     CONSTRAINT fk_order_items_order FOREIGN KEY (order_id)
         REFERENCES orders (id) ON DELETE CASCADE,
     CONSTRAINT chk_order_items_price CHECK (price >= 0)

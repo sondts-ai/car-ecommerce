@@ -24,6 +24,7 @@ export const depositsApi = {
       const order = await ordersApi.create({
         fullName: payload.customer.fullName,
         vehicleId: payload.vehicleId ?? carIdMap[payload.carSlug] ?? 1,
+        carSlug: payload.carSlug,
         vehicleName: payload.carName ?? payload.carSlug,
         vin: payload.vin ?? "PENDING",
         price: payload.totalAmount ?? payload.amount,
@@ -95,6 +96,43 @@ export const paymentsApi = {
       return mapPayment(data);
     }
     const { data } = await http.post<PaymentDto>(ENDPOINTS.payments.createIntent, payload);
+    return data;
+  },
+
+  /**
+   * POST /payments/vnpay/create — tạo URL thanh toán VNPay thật.
+   * Trả về URL để trình duyệt chuyển sang cổng VNPay sandbox/production.
+   */
+  async createVnpayUrl(payload: {
+    orderId: number;
+    amount: number;
+  }): Promise<{
+    paymentId: number;
+    orderId: number;
+    transactionCode: string;
+    paymentUrl: string;
+  }> {
+    if (!API_CONFIG.useBackendServices) {
+      throw new ApiError({
+        code: "INTERNAL_ERROR",
+        status: 501,
+        message: "VNPay chỉ khả dụng khi bật kết nối backend.",
+      });
+    }
+    const { data } = await http.post<{
+      paymentId: number;
+      orderId: number;
+      transactionCode: string;
+      paymentUrl: string;
+    }>(
+      "/payments/vnpay/create",
+      {
+        orderId: payload.orderId,
+        amount: payload.amount,
+        gateway: "VNPAY",
+      },
+      { baseUrl: API_CONFIG.services.payment },
+    );
     return data;
   },
 

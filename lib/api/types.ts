@@ -110,6 +110,8 @@ export type AvailabilityDto = {
   note?: string;
 };
 
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
 export type ReviewDto = {
   id: string;
   carSlug: string;
@@ -119,12 +121,37 @@ export type ReviewDto = {
   content: string;
   createdAt: string;
   verified: boolean;
+  status: ReviewStatus;
+  userId?: string;
+  moderatedAt?: string;
+  updatedAt?: string;
 };
 
 export type CreateReviewPayload = {
   rating: number;
   title?: string;
   content: string;
+  /** Snapshot tên xe để backend hiển thị ở trang kiểm duyệt */
+  carName?: string;
+};
+
+/** Điều kiện được phép đánh giá một mẫu xe */
+export type ReviewEligibilityDto = {
+  canReview: boolean;
+  hasDeposit: boolean;
+  hasTestDrive: boolean;
+  reason?: string;
+  depositCode?: string;
+  testDriveCode?: string;
+  /** Đánh giá đang chờ duyệt / đã duyệt của chính user này (nếu có) */
+  existingReview?: ReviewDto;
+};
+
+export type UpdateReviewPayload = {
+  status?: ReviewStatus;
+  rating?: number;
+  title?: string;
+  content?: string;
 };
 
 /* ------------------------------- Deposits -------------------------------- */

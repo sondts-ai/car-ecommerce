@@ -21,6 +21,9 @@ app:
     issuer: ${JWT_ISSUER:car-sales-auth}
   auth-service:
     base-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+  order-service:
+    base-url: ${ORDER_SERVICE_URL:http://localhost:8083}
+  internal-key: ${ORDER_INTERNAL_KEY:local-internal-key}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
 
