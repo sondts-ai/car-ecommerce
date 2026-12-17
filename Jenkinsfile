@@ -47,7 +47,7 @@ pipeline {
         )
         string(
             name: 'PUBLIC_API_BASE_URL',
-            defaultValue: 'http://16.176.169.184:8080/api/v1',
+            defaultValue: 'http://54.206.117.34:8080/api/v1',
             description: 'URL API public mà trình duyệt gọi (thường là https://<domain>/api/v1 hoặc http://<EC2-IP>:8080/api/v1)'
         )
         booleanParam(
@@ -82,7 +82,7 @@ pipeline {
         )
         string(
             name: 'DEPLOY_HOST',
-            defaultValue: '16.176.169.184',
+            defaultValue: '54.206.117.34',
             description: 'IP hoặc DNS của EC2'
         )
         string(
@@ -92,7 +92,7 @@ pipeline {
         )
         string(
             name: 'PUBLIC_URL',
-            defaultValue: 'http://16.176.169.184:3000',
+            defaultValue: 'http://54.206.117.34:3000',
             description: 'URL public để smoke test, ví dụ http://<EC2-IP>:3000'
         )
     }
